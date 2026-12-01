@@ -2,14 +2,17 @@
 
 declare(strict_types=1);
 
+use Lyrasoft\Cli\Application;
 use Lyrasoft\Cli\Command\Pstorm\CsFixerCommand;
 use Lyrasoft\Cli\Services\PstormCsFixerService;
 use PhpCsFixer\Config;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Output\BufferedOutput;
+use Symfony\Component\Console\Tester\CommandTester;
 use Symfony\Component\Filesystem\Filesystem as SymfonyFilesystem;
 use Windwalker\Console\IO;
+use Windwalker\DI\Container;
 use Windwalker\Filesystem\Filesystem;
 
 $autoload = __DIR__ . '/../vendor/autoload.php';
@@ -70,6 +73,29 @@ $cwd = getcwd();
 $tmp = sys_get_temp_dir() . '/lyra-cs-fixer-' . bin2hex(random_bytes(8));
 mkdir($tmp);
 try {
+    $legacy = $tmp . '/legacy';
+    mkdir($legacy . '/.idea', recursive: true);
+    Filesystem::write($legacy . '/composer.json', '{}');
+    Filesystem::write($legacy . '/.idea/php.xml', '<project version="4" />');
+    chdir($legacy);
+
+    $app = new Application(new Container());
+    $app->boot();
+    $app->registerCommands(require __DIR__ . '/../etc/commands.php');
+    $command = $app->find('pstorm:sniffer');
+    $tester = new CommandTester($command);
+    expectSame(true, $command->isHidden(), 'Keep the compatibility command hidden');
+    expectSame(0, $tester->execute(['-p' => true, '--ww3' => true], ['interactive' => false]), 'Legacy call succeeds');
+    expectSame(
+        'pstorm:sniffer is deprecated and does nothing. Run lyra pstorm:cs-fixer to configure PHP CS Fixer.' . "\n",
+        $tester->getDisplay(true),
+        'Only print the deprecation notice'
+    );
+    expectSame('{}', file_get_contents($legacy . '/composer.json'), 'Preserve Composer configuration');
+    expectSame('<project version="4" />', file_get_contents($legacy . '/.idea/php.xml'), 'Preserve PhpStorm configuration');
+    expectSame(['.', '..', '.idea', 'composer.json'], scandir($legacy), 'Do not create project files');
+    expectSame(['.', '..', 'php.xml'], scandir($legacy . '/.idea'), 'Do not create PhpStorm files');
+
     $fresh = $tmp . '/fresh';
     mkdir($fresh . '/.idea', recursive: true);
     Filesystem::write($fresh . '/composer.json', '{}');

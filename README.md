@@ -143,7 +143,7 @@ lyra pstorm:cs-fixer
 指令會設定 PhpStorm 的 PHP CS Fixer Quality Tool 與外部格式化工具，並在專案的 inspection profile 啟用 PHP CS Fixer、停用原有的 PHP Code Sniffer 檢查。若專案未安裝 PHP CS Fixer，會透過 Composer 安裝；套件尚未宣告時，會加入 `require-dev`。
 
 已有的 `.php-cs-fixer.php` 或 `.php-cs-fixer.dist.php` 會原樣沿用。若兩者都沒有，會建立 `.php-cs-fixer.dist.php`，使用專案已安裝的 Windwalker 規則，否則使用 PSR-12。
-舊指令 `lyra pstorm:sniffer` 仍可執行同一套設定流程；不再需要 `-p`，也不再支援 `--ww3`。
+舊指令 `lyra pstorm:sniffer` 僅顯示停用提示並正常結束，不會安裝套件或修改專案設定。為了相容舊專案的自動化腳本，仍接受 `-p`／`--path` 和 `--ww3`，但不會套用這些選項。
 
 ## 註冊 GitHub SSH Key
 

@@ -19,7 +19,8 @@ The custom commands are registered in `etc/commands.php`:
 - `pr` - fetch a pull request branch
 - `ssh-key` - manage SSH key helpers
 - `github:add-ssh`, `github:deploy-key`, `github:token` - GitHub operations
-- `pstorm:pull-config`, `pstorm:push-config`, `pstorm:sniffer` - PhpStorm configuration helpers
+- `pstorm:pull-config`, `pstorm:push-config`, `pstorm:cs-fixer` - PhpStorm configuration helpers
+- `pstorm:sniffer` - hidden legacy command that prints a deprecation notice without changing project settings
 
 Symfony Console also exposes `list`, `help`, `completion` and other built-in commands.
 Always use `php lyra list` in the current checkout instead of copying a command list into documentation.
