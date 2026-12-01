@@ -420,7 +420,7 @@ class InitCommand implements CommandInterface
 
     private function isGhAuthenticated(): bool
     {
-        $process = $this->newProcess(['gh', 'auth', 'status']);
+        $process = $this->newProcess(['gh', 'api', 'user', '--jq', '.login']);
         $process->run();
 
         return $process->isSuccessful();
