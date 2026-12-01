@@ -7,6 +7,7 @@ namespace Lyrasoft\Cli\Services;
 use JsonException;
 use Lyrasoft\Cli\Application;
 use RuntimeException;
+use stdClass;
 use Windwalker\Console\IOInterface;
 
 class DevInitService
@@ -140,20 +141,23 @@ class DevInitService
 
     public function installMcpConfig(string $root, bool $force, IOInterface $io): int
     {
-        $path = $root . '/.github/mcp.json';
-        $directory = dirname($path);
+        $path = $root . '/.mcp.json';
 
-        if (is_link($directory) || is_link($path)) {
+        if (is_link($root) || is_link($path)) {
             $io->errorStyle()->error('Refusing to write MCP configuration through a symbolic link.');
 
             return 1;
         }
 
-        $config = [];
+        $config = new stdClass();
 
         if (is_file($path)) {
             try {
-                $config = $this->readJson($path);
+                $config = $this->decodeJson($path, false);
+
+                if (!$config instanceof stdClass) {
+                    throw new RuntimeException('Expected a JSON object in ' . $path . '.');
+                }
             } catch (RuntimeException $e) {
                 $io->errorStyle()->error($e->getMessage());
 
@@ -161,22 +165,22 @@ class DevInitService
             }
         }
 
-        $servers = $config['servers'] ?? [];
+        $servers = property_exists($config, 'mcpServers') ? $config->mcpServers : new stdClass();
 
-        if (!is_array($servers)) {
-            $io->errorStyle()->error('The servers property in .github/mcp.json must be an object.');
+        if (!$servers instanceof stdClass) {
+            $io->errorStyle()->error('The mcpServers property in .mcp.json must be an object.');
 
             return 1;
         }
 
         $entry = ['type' => 'http', 'url' => self::MCP_URL];
-        $hasExisting = array_key_exists('windwalker-docs', $servers);
-        $existing = $servers['windwalker-docs'] ?? null;
+        $hasExisting = property_exists($servers, 'windwalker-docs');
+        $existing = $servers->{'windwalker-docs'} ?? null;
 
         if (
-            is_array($existing)
-            && ($existing['type'] ?? null) === $entry['type']
-            && ($existing['url'] ?? null) === $entry['url']
+            $existing instanceof stdClass
+            && ($existing->type ?? null) === $entry['type']
+            && ($existing->url ?? null) === $entry['url']
         ) {
             $io->writeln('The Windwalker documentation MCP server is already configured.');
 
@@ -185,14 +189,14 @@ class DevInitService
 
         if ($hasExisting && !$force) {
             $io->errorStyle()->error(
-                'A different MCP server already uses the windwalker-docs name in .github/mcp.json; use --force to replace it.'
+                'A different MCP server already uses the windwalker-docs name in .mcp.json; use --force to replace it.'
             );
 
             return 1;
         }
 
-        $servers['windwalker-docs'] = $entry;
-        $config['servers'] = $servers;
+        $servers->{'windwalker-docs'} = $entry;
+        $config->mcpServers = $servers;
 
         try {
             $contents = json_encode(
@@ -203,15 +207,11 @@ class DevInitService
             throw new RuntimeException('Cannot encode the MCP configuration: ' . $e->getMessage(), previous: $e);
         }
 
-        if (!is_dir($directory) && !mkdir($directory, 0755, true) && !is_dir($directory)) {
-            throw new RuntimeException('Cannot create the .github directory.');
-        }
-
         if (file_put_contents($path, $contents) === false) {
-            throw new RuntimeException('Cannot write .github/mcp.json.');
+            throw new RuntimeException('Cannot write .mcp.json.');
         }
 
-        $io->writeln('Installed the Windwalker documentation MCP server in .github/mcp.json.');
+        $io->writeln('Installed the Windwalker documentation MCP server in .mcp.json.');
 
         return 0;
     }
@@ -240,6 +240,17 @@ class DevInitService
      */
     private function readJson(string $path): array
     {
+        $data = $this->decodeJson($path, true);
+
+        if (!is_array($data)) {
+            throw new RuntimeException('Expected a JSON object in ' . $path . '.');
+        }
+
+        return $data;
+    }
+
+    private function decodeJson(string $path, bool $associative): mixed
+    {
         $contents = file_get_contents($path);
 
         if ($contents === false) {
@@ -247,15 +258,9 @@ class DevInitService
         }
 
         try {
-            $data = json_decode($contents, true, flags: JSON_THROW_ON_ERROR);
+            return json_decode($contents, $associative, flags: JSON_THROW_ON_ERROR);
         } catch (JsonException $e) {
             throw new RuntimeException('Invalid JSON in ' . $path . ': ' . $e->getMessage(), previous: $e);
         }
-
-        if (!is_array($data)) {
-            throw new RuntimeException('Expected a JSON object in ' . $path . '.');
-        }
-
-        return $data;
     }
 }

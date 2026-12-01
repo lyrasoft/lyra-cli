@@ -14,7 +14,7 @@ use Windwalker\Console\CommandWrapper;
 use Windwalker\Console\IOInterface;
 
 #[CommandWrapper(description: 'Initialize team development tools in a Windwalker project.')]
-class InitCommand implements CommandInterface
+class DevInitCommand implements CommandInterface
 {
     private const SETUP_OPTIONS = ['cs-fixer', 'git-hook', 'agents', 'mcp'];
 

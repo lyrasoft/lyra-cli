@@ -94,7 +94,7 @@ lyra dev:init
 
 指令會依 `composer.lock` 中的 `windwalker/core` 或 `windwalker/framework` 版本選擇設定流程。Windwalker 4.2 以上可安裝 PhpStorm PHP CS Fixer、註冊 pre-commit hook、安裝 agents 設定及 Windwalker 文件 MCP；4.1 以下略過前兩項。互動提示均使用方向鍵選單，預設選擇「否」。
 
-各安裝步驟可用 `--cs-fixer=ask|yes|no`、`--git-hook=ask|yes|no`、`--agents=ask|yes|no`、`--mcp=ask|yes|no` 指定；`--lang=ask|zh-TW|en` 選擇 agents 語言。非互動模式下，`ask` 預設略過安裝，語言預設 `zh-TW`。MCP 會安裝至 `.github/mcp.json`；已有衝突項目時需明確加上 `--force` 才會覆寫。所有啟動的子指令都使用 `--no-interaction`。
+各安裝步驟可用 `--cs-fixer=ask|yes|no`、`--git-hook=ask|yes|no`、`--agents=ask|yes|no`、`--mcp=ask|yes|no` 指定；`--lang=ask|zh-TW|en` 選擇 agents 語言。非互動模式下，`ask` 預設略過安裝，語言預設 `zh-TW`。MCP 委派給 Windwalker 時仍使用 Copilot 目標（`.github/mcp.json`）；由 Lyra 自行安裝時則合併至專案根目錄的 `.mcp.json`（`mcpServers.windwalker-docs`）。已有衝突項目時需明確加上 `--force` 才會覆寫。所有啟動的子指令都使用 `--no-interaction`。
 
 ### 更新 PhpStorm 設定檔
 

@@ -17,7 +17,7 @@ return [
     '_completion' => \Stecman\Component\Symfony\Console\BashCompletion\CompletionCommand::class,
 
     // Dev
-    'dev:init' => \Lyrasoft\Cli\Command\Dev\InitCommand::class,
+    'dev:init' => \Lyrasoft\Cli\Command\Dev\DevInitCommand::class,
 
     // Github
     'github:add-ssh' => \Lyrasoft\Cli\Command\Github\AddSshCommand::class,

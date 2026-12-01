@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-use Lyrasoft\Cli\Command\Dev\InitCommand;
+use Lyrasoft\Cli\Command\Dev\DevInitCommand;
 use Lyrasoft\Cli\Services\DevInitService;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
@@ -102,7 +102,7 @@ function runDevInit(
     bool $interactive = false
 ): array {
     $command = new Command('dev:init');
-    $handler = new InitCommand($service);
+    $handler = new DevInitCommand($service);
     $handler->configure($command);
     $input = new ArrayInput($options, $command->getDefinition());
     $input->setInteractive($interactive);
@@ -365,43 +365,51 @@ final class DevInitCommandTest extends TestCase
                 'Hook registration should delegate to composer prepare-hooks.'
             );
 
-            mkdir($fixture . '/.github', 0700);
+            $mcpPath = $fixture . '/.mcp.json';
+            checkDevInit(
+                $fileService->installMcpConfig($fixture, false, $io) === 0
+                    && is_file($mcpPath)
+                    && !file_exists($fixture . '/.github'),
+                'Fallback MCP setup should create .mcp.json in the project root, not .github.'
+            );
             file_put_contents(
-                $fixture . '/.github/mcp.json',
+                $mcpPath,
                 json_encode(
                     [
-                        'servers' => ['other-server' => ['type' => 'http', 'url' => 'https://example.test/mcp']],
-                        'metadata' => ['owned-by-team' => true],
+                        'mcpServers' => ['other-server' => ['type' => 'http', 'url' => 'https://example.test/mcp']],
+                        'metadata' => (object) [],
                     ]
                 )
             );
             checkDevInit($fileService->installMcpConfig($fixture, false, $io) === 0, 'MCP config should be installed.');
             $mcpConfig = json_decode(
-                (string) file_get_contents($fixture . '/.github/mcp.json'),
+                (string) file_get_contents($mcpPath),
                 true,
                 flags: JSON_THROW_ON_ERROR
             );
             checkDevInit(
-                $mcpConfig['servers']['windwalker-docs'] === [
+                $mcpConfig['mcpServers']['windwalker-docs'] === [
                     'type' => 'http',
                     'url' => 'https://docs-search.windwalker.io/mcp',
                 ],
                 'The MCP server should use the Windwalker endpoint and expected config schema.'
             );
             checkDevInit(
-                isset($mcpConfig['servers']['other-server']) && $mcpConfig['metadata']['owned-by-team'] === true,
+                $mcpConfig['mcpServers']['other-server'] === ['type' => 'http', 'url' => 'https://example.test/mcp']
+                    && json_decode((string) file_get_contents($mcpPath), flags: JSON_THROW_ON_ERROR)->metadata
+                        instanceof stdClass,
                 'Installing the MCP server should preserve unrelated configuration.'
             );
             file_put_contents(
-                $fixture . '/.github/mcp.json',
-                '{"servers":{"windwalker-docs":{"url":"https://docs-search.windwalker.io/mcp","type":"http"}}}'
+                $mcpPath,
+                '{"mcpServers":{"windwalker-docs":{"url":"https://docs-search.windwalker.io/mcp","type":"http"}}}'
             );
             checkDevInit(
                 $fileService->installMcpConfig($fixture, false, $io) === 0,
                 'An equivalent MCP entry should be treated as already installed regardless of JSON key order.'
             );
-            $mcpConfig['servers']['windwalker-docs'] = ['type' => 'stdio', 'command' => 'other'];
-            file_put_contents($fixture . '/.github/mcp.json', json_encode($mcpConfig));
+            $mcpConfig['mcpServers']['windwalker-docs'] = ['type' => 'stdio', 'command' => 'other'];
+            file_put_contents($mcpPath, json_encode($mcpConfig));
             checkDevInit(
                 $fileService->installMcpConfig($fixture, false, $io) === 1,
                 'An existing conflicting MCP entry should not be overwritten by default.'
@@ -410,12 +418,12 @@ final class DevInitCommandTest extends TestCase
                 $fileService->installMcpConfig($fixture, true, $io) === 0,
                 'The force option should allow replacing a conflicting MCP entry.'
             );
-            file_put_contents($fixture . '/.github/mcp.json', '{"servers":{"windwalker-docs":null}}');
+            file_put_contents($mcpPath, '{"mcpServers":{"windwalker-docs":null}}');
             checkDevInit(
                 $fileService->installMcpConfig($fixture, false, $io) === 1,
                 'An existing null MCP entry should not be overwritten without force.'
             );
-            file_put_contents($fixture . '/.github/mcp.json', '{"servers":"invalid"}');
+            file_put_contents($mcpPath, '{"mcpServers":[]}');
             checkDevInit(
                 $fileService->installMcpConfig($fixture, true, $io) === 1,
                 'An invalid MCP servers property should be rejected.'
