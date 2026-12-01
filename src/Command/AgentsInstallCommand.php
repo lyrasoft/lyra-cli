@@ -13,6 +13,8 @@ namespace Lyrasoft\Cli\Command;
 
 use GuzzleHttp\Client;
 use GuzzleHttp\Exception\GuzzleException;
+use GuzzleHttp\Pool;
+use GuzzleHttp\Psr7\Request;
 use JsonException;
 use Psr\Http\Message\ResponseInterface;
 use RuntimeException;
@@ -218,6 +220,72 @@ class AgentsInstallCommand implements CommandInterface
         return $process->getOutput();
     }
 
+    /**
+     * @param  array<string, string>  $endpoints
+     * @param  callable(string, ?string): void  $onComplete
+     */
+    protected function ghApiConcurrent(IOInterface $io, string $gh, array $endpoints, callable $onComplete): void
+    {
+        $pending = $endpoints;
+        $active = [];
+
+        while ($pending !== [] || $active !== []) {
+            while (count($active) < 6 && $pending !== []) {
+                $path = array_key_first($pending);
+                $endpoint = $pending[$path];
+                unset($pending[$path]);
+
+                $process = new Process([
+                    $gh,
+                    'api',
+                    '--hostname',
+                    'github.com',
+                    '--header',
+                    'Accept: application/vnd.github+json',
+                    $endpoint,
+                ]);
+                $process->setTimeout(60);
+
+                try {
+                    $process->start();
+                    $active[$path] = $process;
+                } catch (ProcessExceptionInterface $e) {
+                    $io->errorStyle()->warning('Could not run gh api: ' . $e->getMessage() . '. Falling back to HTTP.');
+                    $onComplete($path, null);
+                }
+            }
+
+            $completed = false;
+
+            foreach ($active as $path => $process) {
+                try {
+                    if ($process->isRunning()) {
+                        continue;
+                    }
+
+                    if ($process->isSuccessful()) {
+                        $onComplete($path, $process->getOutput());
+                    } else {
+                        $io->errorStyle()->warning(
+                            'gh api failed (exit code ' . $process->getExitCode() . '). Falling back to HTTP.'
+                        );
+                        $onComplete($path, null);
+                    }
+                } catch (ProcessExceptionInterface $e) {
+                    $io->errorStyle()->warning('Could not run gh api: ' . $e->getMessage() . '. Falling back to HTTP.');
+                    $onComplete($path, null);
+                }
+
+                unset($active[$path]);
+                $completed = true;
+            }
+
+            if (!$completed && $active !== []) {
+                usleep(10000);
+            }
+        }
+    }
+
     protected function getHttpClient(IOInterface $io, ?Client &$http): Client
     {
         if ($http === null) {
@@ -363,61 +431,113 @@ class AgentsInstallCommand implements CommandInterface
         }
 
         $written = 0;
+        $httpDownloads = [];
+        $ghDownloads = [];
 
         foreach ($downloads as $path => $download) {
-            $dest = $download['dest'];
-            $body = null;
-
             if ($useGh && is_string($download['sha']) && preg_match('/^[a-f0-9]{40,64}$/i', $download['sha'])) {
-                $blob = $this->ghApi($io, $gh, "repos/$repo/git/blobs/{$download['sha']}");
-
-                if ($blob !== null) {
-                    $data = json_decode($blob, true);
-                    $content = is_array($data) && ($data['encoding'] ?? null) === 'base64'
-                        && is_string($data['content'] ?? null)
-                        ? base64_decode(str_replace(["\r", "\n"], '', $data['content']), true)
-                        : false;
-
-                    if ($content === false) {
-                        $io->errorStyle()->warning("Invalid gh api blob response for $path. Falling back to HTTP.");
-                    } else {
-                        $body = $content;
-                    }
-                }
-            } elseif ($useGh) {
-                $io->errorStyle()->warning("Missing blob SHA for $path. Falling back to HTTP.");
-            }
-
-            if ($body !== null) {
-                Filesystem::mkdir(dirname($dest));
-                Filesystem::write($dest, $body);
-                $written++;
-                $io->writeln("<info>Write</info> $targetName/" . substr($dest, strlen($target) + 1));
+                $ghDownloads[$path] = "repos/$repo/git/blobs/{$download['sha']}";
 
                 continue;
             }
 
-            try {
-                $response = $this->getHttpClient($io, $http)->get(
-                    "https://raw.githubusercontent.com/$repo/" . rawurlencode($ref) . '/'
-                    . implode('/', array_map('rawurlencode', explode('/', $path)))
-                );
-            } catch (GuzzleException $e) {
-                $io->errorStyle()->error($e->getMessage());
+            if ($useGh) {
+                $io->errorStyle()->warning("Missing blob SHA for $path. Falling back to HTTP.");
+            }
+
+            $httpDownloads[$path] = $download;
+        }
+
+        if ($ghDownloads !== []) {
+            $this->ghApiConcurrent(
+                $io,
+                $gh,
+                $ghDownloads,
+                function (string $path, ?string $blob) use (
+                    &$httpDownloads,
+                    $downloads,
+                    $target,
+                    $targetName,
+                    $io,
+                    &$written
+                ): void {
+                    $content = false;
+
+                    if ($blob !== null) {
+                        $data = json_decode($blob, true);
+                        $content = is_array($data) && ($data['encoding'] ?? null) === 'base64'
+                            && is_string($data['content'] ?? null)
+                            ? base64_decode(str_replace(["\r", "\n"], '', $data['content']), true)
+                            : false;
+                    }
+
+                    if ($content === false) {
+                        if ($blob !== null) {
+                            $io->errorStyle()->warning("Invalid gh api blob response for $path. Falling back to HTTP.");
+                        }
+
+                        $httpDownloads[$path] = $downloads[$path];
+
+                        return;
+                    }
+
+                    $dest = $downloads[$path]['dest'];
+                    Filesystem::mkdir(dirname($dest));
+                    Filesystem::write($dest, $content);
+                    $written++;
+                    $io->writeln("<info>Write</info> $targetName/" . substr($dest, strlen($target) + 1));
+                }
+            );
+        }
+
+        if ($httpDownloads !== []) {
+            $requests = (function () use ($httpDownloads, $repo, $ref) {
+                foreach ($httpDownloads as $path => $download) {
+                    $url = "https://raw.githubusercontent.com/$repo/" . rawurlencode($ref) . '/'
+                        . implode('/', array_map('rawurlencode', explode('/', $path)));
+
+                    yield $path => new Request('GET', $url);
+                }
+            })();
+            $downloadError = null;
+            $pool = new Pool(
+                $this->getHttpClient($io, $http),
+                $requests,
+                [
+                    'concurrency' => 6,
+                    'fulfilled' => function (ResponseInterface $response, string $path) use (
+                        $httpDownloads,
+                        $target,
+                        $targetName,
+                        $io,
+                        &$written,
+                        &$downloadError
+                    ): void {
+                        if ($response->getStatusCode() < 200 || $response->getStatusCode() >= 300) {
+                            $downloadError ??= "Download failed ({$response->getStatusCode()}): $path";
+
+                            return;
+                        }
+
+                        $dest = $httpDownloads[$path]['dest'];
+                        Filesystem::mkdir(dirname($dest));
+                        Filesystem::write($dest, (string) $response->getBody());
+                        $written++;
+                        $io->writeln("<info>Write</info> $targetName/" . substr($dest, strlen($target) + 1));
+                    },
+                    'rejected' => function (mixed $reason, string $path) use (&$downloadError): void {
+                        $message = $reason instanceof \Throwable ? $reason->getMessage() : (string) $reason;
+                        $downloadError ??= "Download failed: $path. $message";
+                    },
+                ]
+            );
+            $pool->promise()->wait();
+
+            if ($downloadError !== null) {
+                $io->errorStyle()->error($downloadError);
 
                 return null;
             }
-
-            if ($response->getStatusCode() < 200 || $response->getStatusCode() >= 300) {
-                $io->errorStyle()->error("Download failed ({$response->getStatusCode()}): $path");
-
-                return null;
-            }
-
-            Filesystem::mkdir(dirname($dest));
-            Filesystem::write($dest, (string) $response->getBody());
-            $written++;
-            $io->writeln("<info>Write</info> $targetName/" . substr($dest, strlen($target) + 1));
         }
 
         return [$written, $skipped];

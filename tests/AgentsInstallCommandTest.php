@@ -67,6 +67,13 @@ class TestAgentsInstallCommand extends AgentsInstallCommand
 
         return array_shift($this->ghResponses);
     }
+
+    protected function ghApiConcurrent(IOInterface $io, string $gh, array $endpoints, callable $onComplete): void
+    {
+        foreach ($endpoints as $path => $endpoint) {
+            $onComplete($path, $this->ghApi($io, $gh, $endpoint));
+        }
+    }
 }
 
 class TestAgentsIO extends IO
@@ -108,7 +115,20 @@ class ProcessTestAgentsInstallCommand extends AgentsInstallCommand
 
     protected function createHttpClient(?string $token): Client
     {
-        throw new RuntimeException('Unexpected HTTP fallback.');
+        return new Client([
+            'handler' => HandlerStack::create(new MockHandler([
+                new Response(200, [], '{"tree":[]}'),
+                new Response(200, [], 'fallback'),
+                new Response(200, [], 'fallback'),
+                new Response(200, [], 'fallback'),
+            ])),
+            'http_errors' => false,
+        ]);
+    }
+
+    protected function getHttpClient(IOInterface $io, ?Client &$http): Client
+    {
+        return $http ??= $this->createHttpClient(null);
     }
 }
 
@@ -165,6 +185,43 @@ try {
     if (PHP_OS_FAMILY !== 'Windows') {
         check((fileperms($cache) & 0777) === 0600, 'Token cache permissions are not private.');
     }
+
+    $parallelFiles = [
+        'files/zh-TW/skills/test/first.md' => 'first file',
+        'files/zh-TW/skills/test/second.md' => 'second file',
+        'files/zh-TW/skills/test/third.md' => 'third file',
+    ];
+    $parallelTree = static fn() => new Response(
+        200,
+        [],
+        json_encode(
+            [
+                'tree' => array_map(
+                    static fn(string $path): array => ['type' => 'blob', 'path' => $path],
+                    array_keys($parallelFiles)
+                ),
+            ],
+            JSON_THROW_ON_ERROR
+        )
+    );
+    $handler = new TestAgentsInstallCommand(
+        [
+            $parallelTree(),
+            new Response(200, [], 'first file'),
+            new Response(200, [], 'second file'),
+            new Response(200, [], 'third file'),
+        ],
+        $cache
+    );
+    [$status, $output] = runInstall($handler, ['--no-link' => true]);
+    check($status === 0, 'Parallel downloads did not succeed.');
+    check(
+        file_get_contents('.agents/skills/test/first.md') === 'first file'
+        && file_get_contents('.agents/skills/test/second.md') === 'second file'
+        && file_get_contents('.agents/skills/test/third.md') === 'third file',
+        'Parallel downloads were not written correctly.'
+    );
+    check(substr_count($output, 'Write') === 3, 'Files were not reported as each download completed.');
 
     $handler = new TestAgentsInstallCommand([$tree()], $cache);
     [$status] = runInstall($handler, ['--no-link' => true], [], null, false);
@@ -271,6 +328,48 @@ if ($argv[5] === 'repos/lyrasoft/skills/git/trees/staging?recursive=1') {
     echo json_encode(['tree' => [['type' => 'blob', 'path' => 'files/zh-TW/skills/test/SKILL.md', 'sha' => $sha]]]);
 } elseif ($argv[5] === "repos/lyrasoft/skills/git/blobs/$sha") {
     echo json_encode(['encoding' => 'base64', 'content' => base64_encode("process content\0\n")]);
+} elseif ($argv[5] === 'repos/lyrasoft/skills/git/trees/feature%2Fconcurrent?recursive=1') {
+    echo json_encode([
+        'tree' => [
+            ['type' => 'blob', 'path' => 'files/zh-TW/skills/test/first-process.md', 'sha' => str_repeat('c', 40)],
+            ['type' => 'blob', 'path' => 'files/zh-TW/skills/test/second-process.md', 'sha' => str_repeat('d', 40)],
+            ['type' => 'blob', 'path' => 'files/zh-TW/skills/test/third-process.md', 'sha' => str_repeat('e', 40)],
+        ],
+    ]);
+} elseif (in_array($argv[5], [
+    'repos/lyrasoft/skills/git/blobs/' . str_repeat('c', 40),
+    'repos/lyrasoft/skills/git/blobs/' . str_repeat('d', 40),
+    'repos/lyrasoft/skills/git/blobs/' . str_repeat('e', 40),
+], true)) {
+    $counter = fopen(getcwd() . DIRECTORY_SEPARATOR . 'process-counter', 'c+');
+    flock($counter, LOCK_EX);
+    $counts = explode(',', stream_get_contents($counter));
+    $active = (int) ($counts[0] ?? 0) + 1;
+    $maximum = max($active, (int) ($counts[1] ?? 0));
+    ftruncate($counter, 0);
+    rewind($counter);
+    fwrite($counter, "$active,$maximum");
+    fflush($counter);
+    flock($counter, LOCK_UN);
+
+    usleep(200000);
+
+    flock($counter, LOCK_EX);
+    rewind($counter);
+    $counts = explode(',', stream_get_contents($counter));
+    $active = (int) ($counts[0] ?? 0) - 1;
+    $maximum = (int) ($counts[1] ?? 0);
+    ftruncate($counter, 0);
+    rewind($counter);
+    fwrite($counter, "$active,$maximum");
+    fflush($counter);
+    flock($counter, LOCK_UN);
+    fclose($counter);
+
+    echo json_encode([
+        'encoding' => 'base64',
+        'content' => base64_encode('process content ' . substr($argv[5], -1)),
+    ]);
 } else {
     exit(3);
 }
@@ -278,6 +377,23 @@ PHP);
     [$status] = runInstall(new ProcessTestAgentsInstallCommand(), ['--no-link' => true, '--force' => true]);
     check($status === 0, 'gh subprocess invocation failed.');
     check(file_get_contents('.agents/skills/test/SKILL.md') === "process content\0\n", 'Subprocess content changed.');
+    $counterPath = $directory . DIRECTORY_SEPARATOR . 'process-counter';
+    file_put_contents($counterPath, '0,0');
+    [$status, $concurrentOutput] = runInstall(
+        new ProcessTestAgentsInstallCommand(),
+        ['--no-link' => true, '--force' => true, '--ref' => 'feature/concurrent']
+    );
+    check($status === 0, 'Concurrent gh subprocess invocation failed.');
+    check(
+        file_get_contents($counterPath) === '0,3',
+        'gh blob processes were not run concurrently: ' . file_get_contents($counterPath) . "\n" . $concurrentOutput
+    );
+    check(
+        file_get_contents('.agents/skills/test/first-process.md') === 'process content c'
+        && file_get_contents('.agents/skills/test/second-process.md') === 'process content d'
+        && file_get_contents('.agents/skills/test/third-process.md') === 'process content e',
+        'Concurrent gh blob contents were not installed.'
+    );
 
     echo "Agents install tests passed.\n";
 } finally {
@@ -288,7 +404,14 @@ PHP);
         putenv('GITHUB_TOKEN=' . $originalToken);
     }
     @unlink($directory . DIRECTORY_SEPARATOR . '.agents' . DIRECTORY_SEPARATOR . 'skills' . DIRECTORY_SEPARATOR . 'test' . DIRECTORY_SEPARATOR . 'SKILL.md');
+    @unlink($directory . DIRECTORY_SEPARATOR . '.agents' . DIRECTORY_SEPARATOR . 'skills' . DIRECTORY_SEPARATOR . 'test' . DIRECTORY_SEPARATOR . 'first.md');
+    @unlink($directory . DIRECTORY_SEPARATOR . '.agents' . DIRECTORY_SEPARATOR . 'skills' . DIRECTORY_SEPARATOR . 'test' . DIRECTORY_SEPARATOR . 'second.md');
+    @unlink($directory . DIRECTORY_SEPARATOR . '.agents' . DIRECTORY_SEPARATOR . 'skills' . DIRECTORY_SEPARATOR . 'test' . DIRECTORY_SEPARATOR . 'third.md');
+    @unlink($directory . DIRECTORY_SEPARATOR . '.agents' . DIRECTORY_SEPARATOR . 'skills' . DIRECTORY_SEPARATOR . 'test' . DIRECTORY_SEPARATOR . 'first-process.md');
+    @unlink($directory . DIRECTORY_SEPARATOR . '.agents' . DIRECTORY_SEPARATOR . 'skills' . DIRECTORY_SEPARATOR . 'test' . DIRECTORY_SEPARATOR . 'second-process.md');
+    @unlink($directory . DIRECTORY_SEPARATOR . '.agents' . DIRECTORY_SEPARATOR . 'skills' . DIRECTORY_SEPARATOR . 'test' . DIRECTORY_SEPARATOR . 'third-process.md');
     @unlink($directory . DIRECTORY_SEPARATOR . 'api');
+    @unlink($directory . DIRECTORY_SEPARATOR . 'process-counter');
     @rmdir($directory . DIRECTORY_SEPARATOR . '.agents' . DIRECTORY_SEPARATOR . 'skills' . DIRECTORY_SEPARATOR . 'test');
     @rmdir($directory . DIRECTORY_SEPARATOR . '.agents' . DIRECTORY_SEPARATOR . 'skills');
     @rmdir($directory . DIRECTORY_SEPARATOR . '.agents');
