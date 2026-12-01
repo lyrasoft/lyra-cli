@@ -483,14 +483,14 @@ class AgentsInstallCommand implements CommandInterface
     {
         $home = null;
 
-        foreach (
-            [
-                $_SERVER['HOME'] ?? null,
-                $_SERVER['USERPROFILE'] ?? null,
-                getenv('HOME'),
-                getenv('USERPROFILE'),
-            ] as $candidate
-        ) {
+        $homeCandidates = [
+            $_SERVER['HOME'] ?? null,
+            $_SERVER['USERPROFILE'] ?? null,
+            getenv('HOME'),
+            getenv('USERPROFILE'),
+        ];
+
+        foreach ($homeCandidates as $candidate) {
             if (is_string($candidate) && $candidate !== '') {
                 $home = $candidate;
 
