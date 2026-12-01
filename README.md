@@ -66,6 +66,10 @@ lyra autocomplete
 lyra agents:install
 ```
 
+如果專案根目錄沒有 `AGENTS.md`，也會建立此檔案，預設內容只有 `@.agents/main.instructions.md`。
+使用 `--target` 時，連結會指向指定的安裝目錄；既有的 `AGENTS.md` 不會修改。
+使用 `--no-link` 可略過兩種指引連結的寫入。
+
 可指定 repo、分支、語言、安裝路徑或只安裝 skills：
 
 ```bash

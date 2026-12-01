@@ -219,6 +219,39 @@ final class AgentsInstallCommandTest extends CommandTestCase
         }
     }
 
+    public function testCreatesProjectInstructionLinks(): void
+    {
+        $handler = new TestAgentsInstallCommand([$this->tree(), $this->content()], $this->cache);
+        [$status] = $this->runInstall($handler, []);
+
+        self::assertSame(0, $status);
+        self::assertSame("@.agents/main.instructions.md\n", file_get_contents('AGENTS.md'));
+        self::assertSame(
+            "@../.agents/main.instructions.md\n",
+            file_get_contents('.github/copilot-instructions.md')
+        );
+    }
+
+    public function testPreservesExistingAgentsInstructionsDuringForcedInstall(): void
+    {
+        $this->filesystem->dumpFile('AGENTS.md', "Project instructions\n");
+        $handler = new TestAgentsInstallCommand([$this->tree(), $this->content()], $this->cache);
+        [$status] = $this->runInstall($handler, ['--force' => true]);
+
+        self::assertSame(0, $status);
+        self::assertSame("Project instructions\n", file_get_contents('AGENTS.md'));
+    }
+
+    public function testSkipsProjectInstructionLinksWhenRequested(): void
+    {
+        $handler = new TestAgentsInstallCommand([$this->tree(), $this->content()], $this->cache);
+        [$status] = $this->runInstall($handler, ['--no-link' => true]);
+
+        self::assertSame(0, $status);
+        self::assertFileDoesNotExist('AGENTS.md');
+        self::assertFileDoesNotExist('.github/copilot-instructions.md');
+    }
+
     public function testWritesMultipleHttpDownloads(): void
     {
         $parallelFiles = [
