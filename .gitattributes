@@ -1,2 +1,12 @@
-.githooks/pre-commit text eol=lf
-bin/cs-fixer.php text eol=lf
+# Folders
+/.agents export-ignore
+/.githooks export-ignore
+/.github export-ignore
+/bin export-ignore
+/tests export-ignore
+
+# Files
+/.gitattributes export-ignore
+/.php-cs-fixer.dist.php export-ignore
+/AGENTS.md export-ignore
+/phpunit.dist.xml export-ignore

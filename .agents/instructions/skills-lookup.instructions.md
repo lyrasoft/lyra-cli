@@ -40,7 +40,7 @@ Lyra CLI 的 PHP、Symfony Console、Windwalker DI、Filesystem、Process 與 Gi
 
 ## 使用 git worktree 執行任務時
 
-- `./worktree.instructions.md` Worktree 模式指引（命名、每次變更提交、squash 合併、vendor 連結）。
+- `./worktree.instructions.md` Worktree 模式指引（命名、每次變更提交、合併、vendor 連結）。
 
 ## 建立或編輯 instructions / skills / docs 時
 

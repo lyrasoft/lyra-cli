@@ -219,7 +219,7 @@ composer install
 composer test
 ```
 
-`composer test` 會依 `phpunit.xml.dist` 執行 `tests/` 下的 PHPUnit 測試。
+`composer test` 會依 `phpunit.dist.xml` 執行 `tests/` 下的 PHPUnit 測試。
 可用 `composer test -- --filter CliSmokeTest` 篩選測試類別或方法。測試使用暫存目錄及 HTTP／process 替身，
 不需要 GitHub 帳號、token、`gh` 或 PhpStorm。GitHub Actions 會在 Linux 與 Windows 執行同一套測試。
 
