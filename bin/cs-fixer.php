@@ -31,4 +31,4 @@ $input = new ArgvInput(
     array_merge(['php-cs-fixer'], array_slice($argv, 1))
 );
 
-exit(new Application()->run($input));
+exit((new Application())->run($input));
