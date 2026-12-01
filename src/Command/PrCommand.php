@@ -55,6 +55,13 @@ class PrCommand implements CommandInterface
             InputOption::VALUE_NONE,
             'Checkout to this branch instantly.'
         );
+
+        $command->addOption(
+            'update',
+            'u',
+            InputOption::VALUE_NONE,
+            'Force update the branch if it already exists.'
+        );
     }
 
     public function execute(IOInterface $io): int
@@ -68,6 +75,7 @@ class PrCommand implements CommandInterface
 
         $branch = $io->getArgument('branch') ?: 'pr-' . $pr;
         $checkout = $io->getOption('checkout');
+        $update = $io->getOption('update');
 
         $io->writeln(
             sprintf(
@@ -89,8 +97,9 @@ class PrCommand implements CommandInterface
 
         $this->app->runProcess(
             sprintf(
-                'git fetch %s refs/pull/%s/head:%s',
+                'git fetch %s %srefs/pull/%s/head:%s',
                 $remote,
+                $update ? '+' : '',
                 $pr,
                 $branch
             )
