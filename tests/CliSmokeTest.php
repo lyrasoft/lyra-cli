@@ -30,10 +30,10 @@ final class CliSmokeTest extends CommandTestCase
         self::assertStringContainsString('"lyra"', $completion, 'Use the requested completion program');
     }
 
-    public function testDevInitReportsItIsNotImplemented(): void
+    public function testDevInitRejectsNonWindwalkerDirectory(): void
     {
         $init = $this->lyra(['dev:init'], 1);
-        self::assertStringContainsString('dev:init is not implemented yet.', $init->getErrorOutput(), 'dev:init explains the failure');
+        self::assertStringContainsString('Run dev:init from a Windwalker project root.', $init->getErrorOutput());
     }
 
     public function testAutocompleteReportsMissingShell(): void

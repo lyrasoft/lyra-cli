@@ -4,20 +4,201 @@ declare(strict_types=1);
 
 namespace Lyrasoft\Cli\Command\Dev;
 
+use InvalidArgumentException;
+use Lyrasoft\Cli\Services\DevInitService;
+use RuntimeException;
 use Symfony\Component\Console\Command\Command;
+use Symfony\Component\Console\Input\InputOption;
 use Windwalker\Console\CommandInterface;
 use Windwalker\Console\CommandWrapper;
 use Windwalker\Console\IOInterface;
 
-#[CommandWrapper(description: 'Initialize the development environment (not implemented yet).')]
+#[CommandWrapper(description: 'Initialize team development tools in a Windwalker project.')]
 class InitCommand implements CommandInterface
 {
-    public function configure(Command $command): void {}
+    private const SETUP_OPTIONS = ['cs-fixer', 'git-hook', 'agents', 'mcp'];
+
+    private const LANGUAGE_CHOICES = ['zh-TW' => '繁體中文 (zh-TW)', 'en' => 'English (en)'];
+
+    private const DEFAULT_LANGUAGE = 'zh-TW';
+
+    public function __construct(private readonly DevInitService $service) {}
+
+    public function configure(Command $command): void
+    {
+        foreach (self::SETUP_OPTIONS as $name) {
+            $command->addOption(
+                $name,
+                null,
+                InputOption::VALUE_REQUIRED,
+                'Choose ask, yes, or no.',
+                'ask'
+            );
+        }
+
+        $command->addOption(
+            'lang',
+            null,
+            InputOption::VALUE_REQUIRED,
+            'Agents language: ask, zh-TW, or en.',
+            'ask'
+        );
+        $command->addOption('force', null, InputOption::VALUE_NONE, 'Replace an existing Windwalker MCP entry.');
+    }
 
     public function execute(IOInterface $io): int
     {
-        $io->errorStyle()->error('dev:init is not implemented yet.');
+        try {
+            $this->validateOptions($io);
+        } catch (InvalidArgumentException $e) {
+            $io->errorStyle()->error($e->getMessage());
 
-        return Command::FAILURE;
+            return 1;
+        }
+
+        $root = getcwd();
+
+        if ($root === false) {
+            $io->errorStyle()->error('Cannot determine the current project directory.');
+
+            return 1;
+        }
+
+        try {
+            $project = $this->service->inspectProject($root);
+        } catch (RuntimeException $e) {
+            $io->errorStyle()->error($e->getMessage());
+
+            return 1;
+        }
+
+        if ($project === null) {
+            $io->errorStyle()->error('Run dev:init from a Windwalker project root.');
+
+            return 1;
+        }
+
+        $supportsProjectSetup = $this->service->isVersionAtLeast($project['version'], 4, 2);
+
+        if ($supportsProjectSetup) {
+            if (
+                $this->choose($io, 'cs-fixer', 'Install and configure PHP CS Fixer?')
+                && $this->service->runLyraCommand($root, ['pstorm:cs-fixer'], $io) !== 0
+            ) {
+                return 1;
+            }
+
+            if (
+                $this->choose($io, 'git-hook', 'Register the project pre-commit hook?')
+                && $this->service->registerGitHook($root, $io) !== 0
+            ) {
+                return 1;
+            }
+        } else {
+            $io->writeln('Windwalker 4.1 or earlier detected; skipping PHP CS Fixer and pre-commit setup.');
+        }
+
+        $useWindwalkerAgents = $supportsProjectSetup && $project['agentsInstalled'];
+
+        if (
+            $this->choose($io, 'agents', 'Install team agent instructions and skills?')
+            && $this->installAgents($root, $useWindwalkerAgents, $io) !== 0
+        ) {
+            return 1;
+        }
+
+        if (
+            $this->choose($io, 'mcp', 'Install the Windwalker documentation MCP server?')
+            && $this->installMcp($root, $useWindwalkerAgents, $io) !== 0
+        ) {
+            return 1;
+        }
+
+        $io->style()->success('Development environment setup completed.');
+
+        return 0;
+    }
+
+    private function installAgents(string $root, bool $useWindwalkerAgents, IOInterface $io): int
+    {
+        $language = $this->chooseLanguage($io);
+
+        if ($language === null) {
+            $io->errorStyle()->error('No agents language selected.');
+
+            return 1;
+        }
+
+        $arguments = ['agents:install', '--lang=' . $language];
+
+        return $useWindwalkerAgents
+            ? $this->service->runWindwalkerCommand($root, $arguments, $io)
+            : $this->service->runLyraCommand($root, $arguments, $io);
+    }
+
+    private function installMcp(string $root, bool $useWindwalkerAgents, IOInterface $io): int
+    {
+        $force = $io->getOption('force') === true;
+
+        if (!$useWindwalkerAgents) {
+            return $this->service->installMcpConfig($root, $force, $io);
+        }
+
+        $arguments = ['agents:mcp:install', '--target=copilot', '--id=windwalker-docs'];
+
+        if ($force) {
+            $arguments[] = '--force';
+        }
+
+        return $this->service->runWindwalkerCommand($root, $arguments, $io);
+    }
+
+    private function choose(IOInterface $io, string $option, string $question): bool
+    {
+        $choice = $io->getOption($option);
+
+        if ($choice === 'yes') {
+            return true;
+        }
+
+        if ($choice === 'no' || !$io->isInteractive()) {
+            return false;
+        }
+
+        return $io->askSelect($question, ['yes' => 'Yes', 'no' => 'No'], 'no') === 'yes';
+    }
+
+    private function chooseLanguage(IOInterface $io): ?string
+    {
+        $language = $io->getOption('lang');
+
+        if ($language !== 'ask') {
+            return $language;
+        }
+
+        if (!$io->isInteractive()) {
+            return self::DEFAULT_LANGUAGE;
+        }
+
+        return $io->askSelect(
+            'Choose the agents language?',
+            self::LANGUAGE_CHOICES,
+            self::DEFAULT_LANGUAGE
+        );
+    }
+
+    private function validateOptions(IOInterface $io): void
+    {
+        foreach (self::SETUP_OPTIONS as $name) {
+            if (!in_array($io->getOption($name), ['ask', 'yes', 'no'], true)) {
+                throw new InvalidArgumentException("--$name must be ask, yes, or no.");
+            }
+        }
+
+        $language = $io->getOption('lang');
+
+        if ($language !== 'ask' && (!is_string($language) || !isset(self::LANGUAGE_CHOICES[$language]))) {
+            throw new InvalidArgumentException('--lang must be ask, zh-TW, or en.');
+        }
     }
 }

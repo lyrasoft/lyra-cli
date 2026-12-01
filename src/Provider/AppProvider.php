@@ -12,6 +12,7 @@ declare(strict_types=1);
 namespace Lyrasoft\Cli\Provider;
 
 use Lyrasoft\Cli\Application;
+use Lyrasoft\Cli\Services\DevInitService;
 use Lyrasoft\Cli\Services\EnvService;
 use Lyrasoft\Cli\Services\GithubService;
 use Lyrasoft\Cli\Services\PstormCsFixerService;
@@ -49,6 +50,7 @@ class AppProvider implements ServiceProviderInterface
         $container->share(Application::class, $this->app);
         $container->prepareSharedObject(EnvService::class);
         $container->prepareSharedObject(SshService::class);
+        $container->prepareSharedObject(DevInitService::class);
         $container->prepareSharedObject(GithubService::class);
         $container->prepareSharedObject(PstormCsFixerService::class);
         $container->prepareSharedObject(PstormService::class);
