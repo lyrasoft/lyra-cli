@@ -16,9 +16,9 @@ use Windwalker\Console\IOInterface;
 use Windwalker\Environment\Environment;
 
 /**
- * The EnvService class.
+ * The EnvironmentAccessor class.
  */
-class EnvService
+class EnvironmentAccessor
 {
     public function __construct(protected Environment $environment) {}
 

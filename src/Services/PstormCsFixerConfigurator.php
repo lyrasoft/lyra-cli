@@ -7,7 +7,7 @@ namespace Lyrasoft\Cli\Services;
 use Lyrasoft\Cli\Application;
 use Windwalker\Filesystem\Filesystem;
 
-class PstormCsFixerService
+class PstormCsFixerConfigurator
 {
     private const PACKAGE = 'friendsofphp/php-cs-fixer';
 

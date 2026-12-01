@@ -5,7 +5,7 @@ declare(strict_types=1);
 use Lyrasoft\Cli\Application;
 use Lyrasoft\Cli\Helper\DevtoolsHelper;
 use Lyrasoft\Cli\Services\GithubService;
-use Lyrasoft\Cli\Services\PstormService;
+use Lyrasoft\Cli\Services\PstormConfigFinder;
 use PHPUnit\Framework\Attributes\PreserveGlobalState;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 use Windwalker\DI\Container;
@@ -43,7 +43,7 @@ final class PstormConfigCommandsTest extends CommandTestCase
             }
         };
         $container->share(GithubService::class, $this->github);
-        $container->share(PstormService::class, new class ($this->directory . '/ide') extends PstormService {
+        $container->share(PstormConfigFinder::class, new class ($this->directory . '/ide') extends PstormConfigFinder {
             public function __construct(private readonly string $config) {}
 
             public function getConfigFolder(): string

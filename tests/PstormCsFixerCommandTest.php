@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 use Lyrasoft\Cli\Application;
 use Lyrasoft\Cli\Command\Pstorm\CsFixerCommand;
-use Lyrasoft\Cli\Services\PstormCsFixerService;
+use Lyrasoft\Cli\Services\PstormCsFixerConfigurator;
 use PhpCsFixer\Config;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\ArrayInput;
@@ -14,7 +14,7 @@ use Windwalker\Console\IO;
 use Windwalker\DI\Container;
 use Windwalker\Filesystem\Filesystem;
 
-class TestCsFixerService extends PstormCsFixerService
+class TestCsFixerConfigurator extends PstormCsFixerConfigurator
 {
     public array $calls = [];
     public bool $fail = false;
@@ -73,7 +73,7 @@ final class PstormCsFixerCommandTest extends CommandTestCase
         $fresh = $this->directory . '/fresh';
         mkdir($fresh . '/.idea', recursive: true);
         Filesystem::write($fresh . '/composer.json', '{}');
-        $service = new TestCsFixerService();
+        $service = new TestCsFixerConfigurator();
         $output = $this->runCsFixerCommand($fresh, $service);
         self::assertSame(true, str_contains($output, 'PHP CS Fixer is enabled'), 'Success output');
         self::assertSame(
@@ -159,7 +159,7 @@ final class PstormCsFixerCommandTest extends CommandTestCase
             </component>
             XML
         );
-        $service = new TestCsFixerService();
+        $service = new TestCsFixerConfigurator();
         $this->runCsFixerCommand($existing, $service);
         self::assertSame([], $service->calls, 'Use existing default-bin fixer without Composer');
         self::assertSame($existingRules, file_get_contents($existing . '/.php-cs-fixer.php'), 'Preserve existing ruleset bytes');
@@ -183,7 +183,7 @@ final class PstormCsFixerCommandTest extends CommandTestCase
         $failed = $this->directory . '/failed';
         mkdir($failed . '/.idea', recursive: true);
         Filesystem::write($failed . '/composer.json', '{"require-dev":{"friendsofphp/php-cs-fixer":"^3.0"}}');
-        $service = new TestCsFixerService();
+        $service = new TestCsFixerConfigurator();
         $service->fail = true;
 
         try {
@@ -198,7 +198,7 @@ final class PstormCsFixerCommandTest extends CommandTestCase
         self::assertSame(false, file_exists($failed . '/.php-cs-fixer.dist.php'), 'Do not generate rules after failed installation');
     }
 
-    private function runCsFixerCommand(string $project, TestCsFixerService $service): string
+    private function runCsFixerCommand(string $project, TestCsFixerConfigurator $service): string
     {
         chdir($project);
         $handler = new CsFixerCommand($service);

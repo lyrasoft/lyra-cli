@@ -13,9 +13,9 @@ namespace Lyrasoft\Cli\Command\Pstorm;
 
 use Lyrasoft\Cli\Application;
 use Lyrasoft\Cli\Helper\DevtoolsHelper;
-use Lyrasoft\Cli\Services\EnvService;
+use Lyrasoft\Cli\Services\EnvironmentAccessor;
 use Lyrasoft\Cli\Services\GithubService;
-use Lyrasoft\Cli\Services\PstormService;
+use Lyrasoft\Cli\Services\PstormConfigFinder;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputOption;
 use Windwalker\Console\CommandInterface;
@@ -34,8 +34,8 @@ class PullConfigCommand implements CommandInterface
 
     public function __construct(
         protected Application $app,
-        protected EnvService $envService,
-        protected PstormService $pstormService,
+        protected EnvironmentAccessor $environmentAccessor,
+        protected PstormConfigFinder $configFinder,
         protected GithubService $githubService,
     ) {}
 
@@ -81,7 +81,7 @@ class PullConfigCommand implements CommandInterface
 
         $io->newLine();
 
-        $configFolder = $global ? $this->pstormService->getConfigFolder() : getcwd() . '/.idea';
+        $configFolder = $global ? $this->configFinder->getConfigFolder() : getcwd() . '/.idea';
 
         $this->githubService->prepareRepo();
 

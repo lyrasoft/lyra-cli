@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 use Lyrasoft\Cli\Command\Dev\DevInitCommand;
-use Lyrasoft\Cli\Services\DevInitService;
+use Lyrasoft\Cli\Services\DevInitFacade;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Console\Command\Command;
@@ -11,7 +11,7 @@ use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Output\BufferedOutput;
 use Windwalker\Console\IO;
 
-class TestDevInitService extends DevInitService
+class TestDevInitFacade extends DevInitFacade
 {
     public ?array $project = null;
     public array $calls = [];
@@ -76,7 +76,7 @@ class TestDevInitIO extends IO
     }
 }
 
-class TestDevInitFileService extends DevInitService
+class TestDevInitFileFacade extends DevInitFacade
 {
     public array $commands = [];
 
@@ -96,7 +96,7 @@ function checkDevInit(bool $condition, string $message): void
 }
 
 function runDevInit(
-    TestDevInitService $service,
+    TestDevInitFacade $service,
     array $options,
     array $answers = [],
     bool $interactive = false
@@ -126,7 +126,7 @@ final class DevInitCommandTest extends TestCase
         try {
             chdir($directory);
 
-            $service = new TestDevInitService();
+            $service = new TestDevInitFacade();
             [$status] = runDevInit($service, []);
             checkDevInit($status === 1, 'A non-Windwalker directory should be rejected.');
             checkDevInit($service->calls === [], 'A rejected project should not run setup commands.');
@@ -266,7 +266,7 @@ final class DevInitCommandTest extends TestCase
             file_put_contents($fixture . '/vendor/lyrasoft/agents/src/Command/McpInstallCommand.php', '<?php');
             file_put_contents($fixture . '/windwalker', '<?php');
 
-            $fileService = new TestDevInitFileService();
+            $fileService = new TestDevInitFileFacade();
             $project = $fileService->inspectProject($fixture);
             checkDevInit(
                 $project === ['version' => '4.2.x-dev', 'agentsInstalled' => true],
