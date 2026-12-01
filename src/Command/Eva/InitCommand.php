@@ -41,6 +41,8 @@ class InitCommand implements CommandInterface
 
     private const TEAM_SLUG = 'engineer';
 
+    private ?string $ghToken = null;
+
     public function __construct(private readonly Application $app) {}
 
     public function configure(Command $command): void
@@ -59,6 +61,12 @@ class InitCommand implements CommandInterface
         $command->addOption('no-preparedev', null, InputOption::VALUE_NONE, 'Skip `preparedev` after install.');
         $command->addOption('public', null, InputOption::VALUE_NONE, 'Create a public repository (default private).');
         $command->addOption('skip-github', null, InputOption::VALUE_NONE, 'Only create the local project and commit.');
+        $command->addOption(
+            'token',
+            null,
+            InputOption::VALUE_REQUIRED,
+            'GitHub token used when gh is not logged in (also GH_TOKEN, GITHUB_TOKEN, ~/.lyra/.github.token).'
+        );
         $command->addOption('dir', null, InputOption::VALUE_REQUIRED, 'Parent directory (default: cwd).');
     }
 
@@ -99,15 +107,13 @@ class InitCommand implements CommandInterface
         $title = (string) $this->askValue($io, 'title', 'Website name (for checklist issue): ', $project);
         $private = !$io->getOption('public');
 
-        if (!$skipGithub && $this->run(['gh', 'auth', 'status'], null, $io) !== 0) {
-            $io->errorStyle()->error('GitHub CLI is not authenticated. Run `gh auth login` first.');
-
+        if (!$skipGithub && !$this->ensureGithubAuth($io)) {
             return 1;
         }
 
         // 1. Create project
         $io->writeln("<info>[1/9] composer create-project lyrasoft/$template $project</info>");
-        $process = $this->app->createProcess(['composer', 'create-project', "lyrasoft/$template", $project]);
+        $process = $this->newProcess(['composer', 'create-project', "lyrasoft/$template", $project]);
         $process->setWorkingDirectory($parent);
         $process->setInput($answers);
         // Keep Composer interactive although answers are piped through stdin.
@@ -238,7 +244,7 @@ class InitCommand implements CommandInterface
 
     private function replaceReadme(string $root, IOInterface $io): void
     {
-        $process = $this->app->createProcess([
+        $process = $this->newProcess([
             'gh', 'api',
             '-H', 'Accept: application/vnd.github.raw',
             sprintf('repos/%s/contents/%s', self::README_REPO, self::README_PATH),
@@ -304,10 +310,10 @@ class InitCommand implements CommandInterface
             return;
         }
 
-        $process = $this->app->createProcess([
+        $process = $this->newProcess([
             'gh', 'issue', 'create',
             '--repo', $full,
-            '--title', "[$title] 網站開發工作進度與檢核表",
+            '--title', "[$title] 蝬脩??撌乩??脣漲?炎?貉”",
             '--body-file', $body,
         ]);
         $process->setWorkingDirectory($root);
@@ -365,9 +371,89 @@ class InitCommand implements CommandInterface
         return isset($choices[$value]) ? $value : null;
     }
 
-    private function run(array $command, ?string $cwd, IOInterface $io): int
+    /**
+     * Use the logged-in gh, otherwise fall back to a token (option, env, cache files or prompt).
+     */
+    private function ensureGithubAuth(IOInterface $io): bool
+    {
+        if ($this->isGhAuthenticated()) {
+            return true;
+        }
+
+        $io->writeln('<comment>GitHub CLI is not logged in, trying a token.</comment>');
+
+        $candidates = [
+            $io->getOption('token'),
+            getenv('GH_TOKEN') ?: null,
+            getenv('GITHUB_TOKEN') ?: null,
+            $this->readTokenFile('.github.token'),
+            $this->readTokenFile('github-token'),
+        ];
+
+        foreach (array_filter($candidates) as $token) {
+            $this->ghToken = (string) $token;
+
+            if ($this->isGhAuthenticated()) {
+                return true;
+            }
+        }
+
+        $this->ghToken = null;
+
+        if (!$io->isInteractive()) {
+            $io->errorStyle()->error('No valid GitHub token. Use `gh auth login`, --token or GITHUB_TOKEN.');
+
+            return false;
+        }
+
+        $this->ghToken = trim((string) $io->askAndHideAnswer('GitHub token: '));
+
+        if ($this->ghToken === '' || !$this->isGhAuthenticated()) {
+            $this->ghToken = null;
+            $io->errorStyle()->error('The GitHub token is empty or invalid.');
+
+            return false;
+        }
+
+        return true;
+    }
+
+    private function isGhAuthenticated(): bool
+    {
+        $process = $this->newProcess(['gh', 'auth', 'status']);
+        $process->run();
+
+        return $process->isSuccessful();
+    }
+
+    private function readTokenFile(string $name): ?string
+    {
+        $home = getenv('HOME') ?: getenv('USERPROFILE');
+        $path = $home ? rtrim($home, '/\\') . '/.lyra/' . $name : null;
+
+        if ($path === null || !is_file($path)) {
+            return null;
+        }
+
+        $token = trim((string) file_get_contents($path));
+
+        return $token !== '' ? $token : null;
+    }
+
+    private function newProcess(array $command): Process
     {
         $process = $this->app->createProcess($command);
+
+        if ($this->ghToken !== null) {
+            $process->setEnv(array_merge($process->getEnv(), ['GH_TOKEN' => $this->ghToken]));
+        }
+
+        return $process;
+    }
+
+    private function run(array $command, ?string $cwd, IOInterface $io): int
+    {
+        $process = $this->newProcess($command);
 
         if ($cwd !== null) {
             $process->setWorkingDirectory($cwd);
