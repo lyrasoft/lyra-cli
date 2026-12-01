@@ -17,8 +17,7 @@ class GhBlobDownloader implements BlobDownloaderInterface
         protected IOInterface $io,
         protected string $gh,
         protected int $concurrency = 6,
-    ) {
-    }
+    ) {}
 
     public function download(array $targets, callable $onComplete): void
     {

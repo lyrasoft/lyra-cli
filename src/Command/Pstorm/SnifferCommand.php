@@ -37,8 +37,7 @@ class SnifferCommand implements CommandInterface
         protected GithubService $githubService,
         protected EnvService $envService,
         protected PstormService $pstormService,
-    ) {
-    }
+    ) {}
 
     public function configure(Command $command): void
     {
@@ -136,7 +135,7 @@ class SnifferCommand implements CommandInterface
      *
      * @return  void
      *
-     * @throws \Exception
+     * @throws  \Exception
      * @since  __DEPLOY_VERSION__
      */
     protected function updateSnifferSetting(): void

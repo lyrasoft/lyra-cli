@@ -21,7 +21,6 @@ use Windwalker\Console\CommandInterface;
 use Windwalker\Console\CommandWrapper;
 use Windwalker\Console\IO;
 use Windwalker\Console\IOInterface;
-use Windwalker\Environment\PlatformHelper;
 use Windwalker\Filesystem\FileObject;
 
 /**
@@ -30,9 +29,7 @@ use Windwalker\Filesystem\FileObject;
 #[CommandWrapper(description: 'Create or show ssh key for Github.')]
 class SshKeyCommand implements CommandInterface
 {
-    public function __construct(protected SshService $sshService, protected Application $app)
-    {
-    }
+    public function __construct(protected SshService $sshService, protected Application $app) {}
 
     public function configure(Command $command): void
     {

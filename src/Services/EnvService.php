@@ -14,16 +14,13 @@ namespace Lyrasoft\Cli\Services;
 use Symfony\Component\Console\Question\Question;
 use Windwalker\Console\IOInterface;
 use Windwalker\Environment\Environment;
-use Windwalker\Http\Output\OutputInterface;
 
 /**
  * The EnvService class.
  */
 class EnvService
 {
-    public function __construct(protected Environment $environment)
-    {
-    }
+    public function __construct(protected Environment $environment) {}
 
     public function isWindows(): bool
     {

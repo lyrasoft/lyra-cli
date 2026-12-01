@@ -19,17 +19,13 @@ use Windwalker\Console\CommandInterface;
 use Windwalker\Console\CommandWrapper;
 use Windwalker\Console\IOInterface;
 
-use function Clue\StreamFilter\append;
-
 /**
  * The TokenCommand class.
  */
 #[CommandWrapper(description: 'Get a Github personal token.')]
 class TokenCommand implements CommandInterface
 {
-    public function __construct(protected GithubService $githubService, protected Application $app)
-    {
-    }
+    public function __construct(protected GithubService $githubService, protected Application $app) {}
 
     public function configure(Command $command): void
     {

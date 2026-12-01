@@ -33,8 +33,7 @@ class AddSshCommand implements CommandInterface
         protected GithubService $githubService,
         protected SshService $sshService,
         protected Application $app
-    ) {
-    }
+    ) {}
 
     public function configure(Command $command): void
     {

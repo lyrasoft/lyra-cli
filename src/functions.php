@@ -16,7 +16,7 @@ if (!function_exists('env')) {
      * @param  string      $name
      * @param  mixed|null  $default
      *
-     * @return string|null
+     * @return  string|null
      *
      * @since  3.3
      */

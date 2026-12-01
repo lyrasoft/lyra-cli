@@ -19,8 +19,7 @@ class HttpBlobDownloader implements BlobDownloaderInterface
         protected IOInterface $io,
         protected Client $http,
         protected int $concurrency = 6,
-    ) {
-    }
+    ) {}
 
     public function download(array $targets, callable $onComplete): void
     {

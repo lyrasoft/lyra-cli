@@ -185,7 +185,7 @@ class AgentsInstallCommand implements CommandInterface
 
     protected function findGithubCli(): ?string
     {
-        return (new ExecutableFinder())->find('gh');
+        return new ExecutableFinder()->find('gh');
     }
 
     protected function ghApi(IOInterface $io, string $gh, string $endpoint): ?string
@@ -404,7 +404,7 @@ class AgentsInstallCommand implements CommandInterface
         };
 
         if ($ghTargets !== []) {
-            (new GhBlobDownloader($io, $gh))->download(
+            new GhBlobDownloader($io, $gh)->download(
                 $ghTargets,
                 function (string $path, ?string $content) use ($save, $downloads, &$httpDownloads): void {
                     if (!$save($path, $content)) {
@@ -422,7 +422,7 @@ class AgentsInstallCommand implements CommandInterface
                     . implode('/', array_map('rawurlencode', explode('/', $path)));
             }
 
-            (new HttpBlobDownloader($io, $this->getHttpClient($io, $http)))->download(
+            new HttpBlobDownloader($io, $this->getHttpClient($io, $http))->download(
                 $httpTargets,
                 function (string $path, ?string $content) use ($save, &$failed): void {
                     if (!$save($path, $content)) {

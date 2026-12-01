@@ -16,9 +16,7 @@ namespace Lyrasoft\Cli\Services;
  */
 class SshService
 {
-    public function __construct(protected EnvService $envService)
-    {
-    }
+    public function __construct(protected EnvService $envService) {}
 
     /**
      * getPubKey
@@ -47,7 +45,7 @@ class SshService
     /**
      * getRasPubFile
      *
-     * @param string|null $rsaFile
+     * @param  string|null  $rsaFile
      *
      * @return  string
      *

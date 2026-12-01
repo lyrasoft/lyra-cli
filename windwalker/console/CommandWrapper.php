@@ -34,7 +34,7 @@ class CommandWrapper extends Command implements ContainerAttributeInterface
     /**
      * Use another property to store callback that can support extra process flow for this class.
      *
-     * @var object|callable
+     * @var  object|callable
      */
     protected mixed $handler = null;
 
@@ -57,7 +57,7 @@ class CommandWrapper extends Command implements ContainerAttributeInterface
     }
 
     /**
-     * @return callable|object
+     * @return  callable|object
      */
     public function getHandler(): mixed
     {
@@ -150,7 +150,7 @@ class CommandWrapper extends Command implements ContainerAttributeInterface
             $this->handler = $this->configureHandler($handler($args, $options));
 
             if ($this->handler instanceof \Closure) {
-                $this->handler = fn (...$args) => $container->call($this->handler, $args);
+                $this->handler = fn(...$args) => $container->call($this->handler, $args);
             }
 
             return $this;
@@ -162,7 +162,7 @@ class CommandWrapper extends Command implements ContainerAttributeInterface
      *
      * @param  callable|CommandInterface  $handler
      *
-     * @return callable|CommandInterface
+     * @return  callable|CommandInterface
      */
     protected function configureHandler(callable|CommandInterface $handler): callable|CommandInterface
     {

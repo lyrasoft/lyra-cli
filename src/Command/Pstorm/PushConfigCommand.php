@@ -36,8 +36,7 @@ class PushConfigCommand implements CommandInterface
         protected EnvService $envService,
         protected PstormService $pstormService,
         protected GithubService $githubService
-    ) {
-    }
+    ) {}
 
     public function configure(Command $command): void
     {

@@ -177,7 +177,7 @@ class DeployKeyCommand implements CommandInterface
     /**
      * getKeyPath
      *
-     * @param string $repo
+     * @param  string  $repo
      *
      * @return  string
      *
@@ -199,8 +199,8 @@ class DeployKeyCommand implements CommandInterface
     /**
      * appendToProfile
      *
-     * @param string      $content
-     * @param string|null $find
+     * @param  string       $content
+     * @param  string|null  $find
      *
      * @return  void
      *

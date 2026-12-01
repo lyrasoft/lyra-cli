@@ -21,7 +21,6 @@ use Windwalker\Console\CommandWrapper;
 use Windwalker\DI\Container;
 use Windwalker\DI\ServiceProviderInterface;
 use Windwalker\Environment\Environment;
-use Windwalker\Environment\Platform;
 
 /**
  * The AppProvider class.
@@ -30,9 +29,7 @@ use Windwalker\Environment\Platform;
  */
 class AppProvider implements ServiceProviderInterface
 {
-    public function __construct(protected Application $app)
-    {
-    }
+    public function __construct(protected Application $app) {}
 
     /**
      * Registers the service provider with a DI container.

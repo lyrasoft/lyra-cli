@@ -21,7 +21,7 @@ class ComposerHelper
     /**
      * getGlobalPath
      *
-     * @return string
+     * @return  string
      *
      * @since  __DEPLOY_VERSION__
      */

@@ -25,9 +25,7 @@ use Windwalker\Console\IOInterface;
 #[CommandWrapper(description: 'Get PR from particular repo.')]
 class PrCommand implements CommandInterface
 {
-    public function __construct(protected Application $app)
-    {
-    }
+    public function __construct(protected Application $app) {}
 
     public function configure(Command $command): void
     {

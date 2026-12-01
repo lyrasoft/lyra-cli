@@ -15,10 +15,8 @@ use Github\AuthMethod;
 use Github\Client;
 use Lyrasoft\Cli\Application;
 use Lyrasoft\Cli\Helper\DevtoolsHelper;
-use Symfony\Component\Process\Process;
 use Windwalker\Console\IO;
 use Windwalker\Environment\Environment;
-use Windwalker\Environment\PlatformHelper;
 use Windwalker\Filesystem\FileObject;
 use Windwalker\Http\Helper\ResponseHelper;
 
@@ -81,7 +79,7 @@ class GithubService
      *
      * @return  string
      *
-     * @throws \GuzzleHttp\Exception\GuzzleException
+     * @throws  \GuzzleHttp\Exception\GuzzleException
      *
      * @since  __DEPLOY_VERSION__
      */
@@ -103,7 +101,7 @@ class GithubService
      *
      * @return  string
      *
-     * @throws \GuzzleHttp\Exception\GuzzleException
+     * @throws  \GuzzleHttp\Exception\GuzzleException
      * @since  __DEPLOY_VERSION__
      */
     public function deviceAuth(IO $io): string
@@ -155,7 +153,7 @@ class GithubService
      *
      * @return  string|null
      *
-     * @throws \GuzzleHttp\Exception\GuzzleException
+     * @throws  \GuzzleHttp\Exception\GuzzleException
      *
      * @since  __DEPLOY_VERSION__
      */
@@ -218,7 +216,7 @@ class GithubService
         }
 
         $io->out("Open <info>{$url}</info> from your local browser.");
-        $io->ask("Press [ENTER] to open browser.");
+        $io->ask('Press [ENTER] to open browser.');
 
         $cmd = $this->environment::isWindows()
             ? 'explorer'
@@ -255,7 +253,7 @@ class GithubService
      *
      * @return  array
      *
-     * @throws \Github\Exception\MissingArgumentException
+     * @throws  \Github\Exception\MissingArgumentException
      *
      * @since  __DEPLOY_VERSION__
      */
@@ -324,7 +322,7 @@ class GithubService
      *
      * @return  mixed
      *
-     * @throws \Exception
+     * @throws  \Exception
      * @since  __DEPLOY_VERSION__
      */
     public function pushRepo(): void

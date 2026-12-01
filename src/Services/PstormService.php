@@ -11,9 +11,6 @@ declare(strict_types=1);
 
 namespace Lyrasoft\Cli\Services;
 
-use Lyrasoft\Cli\Environment\EnvironmentHelper;
-use Lyrasoft\Cli\Ioc;
-use Windwalker\Environment\Environment;
 use Windwalker\Filesystem\Filesystem;
 
 /**
@@ -21,9 +18,7 @@ use Windwalker\Filesystem\Filesystem;
  */
 class PstormService
 {
-    public function __construct(protected EnvService $envService)
-    {
-    }
+    public function __construct(protected EnvService $envService) {}
 
     public function getConfigFolder(): string
     {

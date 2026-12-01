@@ -32,8 +32,8 @@ trait ProcessRunnerTrait
      */
     public function createProcess(string|array $script): Process
     {
-        $process = is_array($script) ?
-            new Process($script)
+        $process = is_array($script)
+            ? new Process($script)
             : Process::fromShellCommandline($script, null, []);
 
         $process->setTimeout(0);
@@ -65,8 +65,7 @@ trait ProcessRunnerTrait
 
     protected function getProcessOutputCallback(?OutputInterface $output = null): callable
     {
-        return static function () {
-        };
+        return static function () {};
     }
 
     /**
@@ -76,7 +75,7 @@ trait ProcessRunnerTrait
      * @param  mixed                          $input
      * @param  bool|callable|OutputInterface  $output
      *
-     * @return Process
+     * @return  Process
      *
      * @since  3.5.5
      */
@@ -108,6 +107,6 @@ trait ProcessRunnerTrait
 
     private function getPhpBinary(): string|false
     {
-        return (new PhpExecutableFinder())->find();
+        return new PhpExecutableFinder()->find();
     }
 }
