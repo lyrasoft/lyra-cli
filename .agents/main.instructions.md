@@ -9,6 +9,12 @@
 修改前先閱讀 `instructions/architecture.instructions.md`，並只載入與任務直接相關的 instruction 或 skill。
 除非使用者明確要求，勿套用 host app 的 `www/`、資料庫、MVC、Unicorn、Vue、Fusion 或 migration 流程。
 
+## 專案環境
+
+- PHP 8.2
+- Node 22 up
+- Windwalker Components 4.1
+
 ## 指引文件目錄說明
 
 - `README.md`：專案總覽與共用標準

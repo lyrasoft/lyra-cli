@@ -70,6 +70,20 @@ $barService = $this->app->retrieve(BarService::class);
 $bar = $barService->getBar($bar);
 ```
 
+## 不要多重三元運算
+
+```php
+// Bad
+$foo = $bar ? ($baz ? 'foo' : 'bar') : 'baz';
+
+// Good
+if ($bar) {
+    $foo = $baz ? 'foo' : 'bar';
+} else {
+    $foo = 'baz';
+}
+```
+
 ## 每個功能，可以語意搜尋 Windwalker 標準作法
 
 例如檔案寫入:

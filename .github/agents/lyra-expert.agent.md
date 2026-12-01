@@ -44,4 +44,4 @@ description: '深入理解 LYRASOFT/Windwalker 程式碼的專家。適用於追
 
 ## 驗證
 
-- 程式碼必須符合 LYRASOFT 品質標準: `.agents/skills/lyrasoft-best-practice/references/cs/code-quality.md` ，嚴格執行此標準。
+- 程式碼必須符合 LYRASOFT 品質標準，依照 `../../.agents/prompts/quality-fix.prompt.md` 嚴格執行此標準。
