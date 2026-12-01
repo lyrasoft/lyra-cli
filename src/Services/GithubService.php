@@ -205,14 +205,10 @@ class GithubService
     public function openBrowser(string $url, IO $io): void
     {
         // Do we connect by SSH?
-        if (!Environment::isWindows()) {
-            $output = $this->app->runProcess('echo $SSH_CONNECTION')->getOutput();
+        if ($this->environmentAccessor->isSshSession()) {
+            $io->out("Open <info>{$url}</info> from your local browser.");
 
-            if (trim($output)) {
-                $io->out("Open <info>{$url}</info> from your local browser.");
-
-                return;
-            }
+            return;
         }
 
         $io->out("Open <info>{$url}</info> from your local browser.");

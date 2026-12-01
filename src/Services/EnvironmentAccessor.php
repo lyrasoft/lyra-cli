@@ -37,6 +37,40 @@ class EnvironmentAccessor
         return $this->environment::isLinux();
     }
 
+    /**
+     * Detect SSH login. Env vars are dropped by `su`, so fall back to walking the process tree for sshd.
+     */
+    public function isSshSession(): bool
+    {
+        if ($this->isWindows()) {
+            return false;
+        }
+
+        foreach (['SSH_CONNECTION', 'SSH_CLIENT', 'SSH_TTY'] as $name) {
+            if ((string) (getenv($name) ?: ($_SERVER[$name] ?? '')) !== '') {
+                return true;
+            }
+        }
+
+        $pid = getmypid();
+
+        for ($i = 0; $i < 32 && $pid > 1; $i++) {
+            $line = trim((string) @shell_exec(sprintf('ps -o ppid= -o comm= -p %d 2>/dev/null', $pid)));
+
+            if (!preg_match('/^(\d+)\s+(.+)$/', $line, $matches)) {
+                return false;
+            }
+
+            if (str_contains(basename($matches[2]), 'sshd')) {
+                return true;
+            }
+
+            $pid = (int) $matches[1];
+        }
+
+        return false;
+    }
+
     public function getUserDir(): string
     {
         return $_SERVER['HOME'] ?? $_SERVER['USERPROFILE'];
