@@ -7,3 +7,6 @@
 
 本專案的 service 主要位於 `src/Services/`，由 `src/Provider/AppProvider.php` 或 application
 container 註冊。Vue service、ORM repository、model 與 host app package service 不適用。
+
+- 類別依職責命名，例如 `SshKeyReader`、`PstormConfigFinder`、`PstormCsFixerConfigurator`。
+- 聚合多項操作的對外入口可使用 `Facade` 或 `Service`，例如 `DevInitFacade`、`GithubService`。

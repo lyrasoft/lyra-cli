@@ -35,7 +35,7 @@ class GithubService
     public function __construct(
         protected Environment $environment,
         protected Application $app,
-        protected EnvService $envService
+        protected EnvironmentAccessor $environmentAccessor
     ) {
         $this->client = $this->getClient();
     }
@@ -49,7 +49,7 @@ class GithubService
      */
     public function tokenFile(): FileObject
     {
-        $home = $this->envService->getUserDir();
+        $home = $this->environmentAccessor->getUserDir();
 
         return new FileObject($home . '/.lyra/github-token');
     }

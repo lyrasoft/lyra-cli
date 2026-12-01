@@ -8,7 +8,7 @@ use GuzzleHttp\Handler\MockHandler;
 use GuzzleHttp\HandlerStack;
 use GuzzleHttp\Middleware;
 use GuzzleHttp\Psr7\Response;
-use Lyrasoft\Cli\Services\EnvService;
+use Lyrasoft\Cli\Services\EnvironmentAccessor;
 use Lyrasoft\Cli\Services\GithubService;
 use Windwalker\Console\IO;
 use Windwalker\DI\Container;
@@ -30,7 +30,7 @@ final class GithubCommandsTest extends CommandTestCase
         $container = new Container();
         $this->app = new RecordingApplication($container);
         $this->app->boot();
-        $env = new class ($this->directory) extends EnvService {
+        $env = new class ($this->directory) extends EnvironmentAccessor {
             public function __construct(private readonly string $home) {}
 
             public function getUserDir(): string
@@ -39,9 +39,9 @@ final class GithubCommandsTest extends CommandTestCase
             }
         };
         $github = new class ($env, Client::createWithHttpClient(new HttpClient(['handler' => $stack]))) extends GithubService {
-            public function __construct(EnvService $env, Client $client)
+            public function __construct(EnvironmentAccessor $env, Client $client)
             {
-                $this->envService = $env;
+                $this->environmentAccessor = $env;
                 $this->client = $client;
             }
 
@@ -55,7 +55,7 @@ final class GithubCommandsTest extends CommandTestCase
                 throw new RuntimeException('Unexpected device sign-in.');
             }
         };
-        $container->share(EnvService::class, $env);
+        $container->share(EnvironmentAccessor::class, $env);
         $container->share(GithubService::class, $github);
         $this->app->registerCommands(require dirname(__DIR__) . '/etc/commands.php');
     }

@@ -10,7 +10,7 @@ use RuntimeException;
 use stdClass;
 use Windwalker\Console\IOInterface;
 
-class DevInitService
+class DevInitFacade
 {
     private const MCP_URL = 'https://docs-search.windwalker.io/mcp';
 

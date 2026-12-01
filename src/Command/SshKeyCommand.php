@@ -12,7 +12,7 @@ declare(strict_types=1);
 namespace Lyrasoft\Cli\Command;
 
 use Lyrasoft\Cli\Application;
-use Lyrasoft\Cli\Services\SshService;
+use Lyrasoft\Cli\Services\SshKeyReader;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputArgument;
 use Symfony\Component\Console\Input\InputOption;
@@ -29,7 +29,7 @@ use Windwalker\Filesystem\FileObject;
 #[CommandWrapper(description: 'Create or show ssh key for Github.')]
 class SshKeyCommand implements CommandInterface
 {
-    public function __construct(protected SshService $sshService, protected Application $app) {}
+    public function __construct(protected SshKeyReader $sshKeyReader, protected Application $app) {}
 
     public function configure(Command $command): void
     {
@@ -70,8 +70,8 @@ class SshKeyCommand implements CommandInterface
 
     public function execute(IOInterface $io): int
     {
-        $rsaFile = $io->getArgument('rsa_file') ?: $this->sshService->getRsaFile();
-        $rsaPubFile = $this->sshService->getRsaPubFile($rsaFile);
+        $rsaFile = $io->getArgument('rsa_file') ?: $this->sshKeyReader->getRsaFile();
+        $rsaPubFile = $this->sshKeyReader->getRsaPubFile($rsaFile);
 
         $rsaFile = FileObject::wrap($rsaFile);
         $rsaPubFile = FileObject::wrap($rsaPubFile);

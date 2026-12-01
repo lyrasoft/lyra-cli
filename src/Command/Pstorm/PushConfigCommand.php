@@ -13,9 +13,9 @@ namespace Lyrasoft\Cli\Command\Pstorm;
 
 use Lyrasoft\Cli\Application;
 use Lyrasoft\Cli\Helper\DevtoolsHelper;
-use Lyrasoft\Cli\Services\EnvService;
+use Lyrasoft\Cli\Services\EnvironmentAccessor;
 use Lyrasoft\Cli\Services\GithubService;
-use Lyrasoft\Cli\Services\PstormService;
+use Lyrasoft\Cli\Services\PstormConfigFinder;
 use Symfony\Component\Console\Command\Command;
 use Windwalker\Console\CommandInterface;
 use Windwalker\Console\CommandWrapper;
@@ -33,8 +33,8 @@ class PushConfigCommand implements CommandInterface
 
     public function __construct(
         protected Application $app,
-        protected EnvService $envService,
-        protected PstormService $pstormService,
+        protected EnvironmentAccessor $environmentAccessor,
+        protected PstormConfigFinder $configFinder,
         protected GithubService $githubService
     ) {}
 
@@ -65,7 +65,7 @@ class PushConfigCommand implements CommandInterface
 
         $io->newLine(); // New line
 
-        $configFolder = $this->pstormService->getConfigFolder();
+        $configFolder = $this->configFinder->getConfigFolder();
 
         $this->githubService->prepareRepo();
 

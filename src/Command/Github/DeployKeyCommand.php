@@ -12,9 +12,9 @@ declare(strict_types=1);
 namespace Lyrasoft\Cli\Command\Github;
 
 use Lyrasoft\Cli\Application;
-use Lyrasoft\Cli\Services\EnvService;
+use Lyrasoft\Cli\Services\EnvironmentAccessor;
 use Lyrasoft\Cli\Services\GithubService;
-use Lyrasoft\Cli\Services\SshService;
+use Lyrasoft\Cli\Services\SshKeyReader;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputOption;
 use Windwalker\Console\CommandInterface;
@@ -35,8 +35,8 @@ class DeployKeyCommand implements CommandInterface
     public function __construct(
         protected Application $app,
         protected GithubService $githubService,
-        protected SshService $sshService,
-        protected EnvService $envService,
+        protected SshKeyReader $sshKeyReader,
+        protected EnvironmentAccessor $environmentAccessor,
     ) {
         //
     }
@@ -107,7 +107,7 @@ class DeployKeyCommand implements CommandInterface
         [$account, $repo] = explode('/', $repo, 2);
 
         if ($title === '') {
-            $title = $this->envService->getComputerNameOrAsk($io, 'Key title: ');
+            $title = $this->environmentAccessor->getComputerNameOrAsk($io, 'Key title: ');
         }
 
         $refresh = $io->getOption('refresh');
@@ -166,7 +166,7 @@ class DeployKeyCommand implements CommandInterface
             ->create(
                 $account,
                 $repo,
-                ['title' => $title, 'key' => file_get_contents($this->sshService->getRsaPubFile($keyPath))]
+                ['title' => $title, 'key' => file_get_contents($this->sshKeyReader->getRsaPubFile($keyPath))]
             );
 
         $io->writeln('Deploy key has successfully added to this repository.');
@@ -185,7 +185,7 @@ class DeployKeyCommand implements CommandInterface
      */
     public function getKeyPath(string $repo): string
     {
-        $home = $this->envService->getUserDir();
+        $home = $this->environmentAccessor->getUserDir();
 
         $path = $home . '/.lyra/ssh/' . $repo . '/id_rsa';
 
@@ -209,7 +209,7 @@ class DeployKeyCommand implements CommandInterface
     protected function appendToProfile(string $content, ?string $find = null): void
     {
         if (!PlatformHelper::isWindows()) {
-            $home = $this->envService->getUserDir();
+            $home = $this->environmentAccessor->getUserDir();
 
             if (PlatformHelper::isLinux()) {
                 $profile = $home . '/.bashrc';

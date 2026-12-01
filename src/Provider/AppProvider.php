@@ -12,12 +12,12 @@ declare(strict_types=1);
 namespace Lyrasoft\Cli\Provider;
 
 use Lyrasoft\Cli\Application;
-use Lyrasoft\Cli\Services\DevInitService;
-use Lyrasoft\Cli\Services\EnvService;
+use Lyrasoft\Cli\Services\DevInitFacade;
+use Lyrasoft\Cli\Services\EnvironmentAccessor;
 use Lyrasoft\Cli\Services\GithubService;
-use Lyrasoft\Cli\Services\PstormCsFixerService;
-use Lyrasoft\Cli\Services\PstormService;
-use Lyrasoft\Cli\Services\SshService;
+use Lyrasoft\Cli\Services\PstormCsFixerConfigurator;
+use Lyrasoft\Cli\Services\PstormConfigFinder;
+use Lyrasoft\Cli\Services\SshKeyReader;
 use Windwalker\Attributes\AttributeType;
 use Windwalker\Console\CommandWrapper;
 use Windwalker\DI\Container;
@@ -48,12 +48,12 @@ class AppProvider implements ServiceProviderInterface
 
         // Services
         $container->share(Application::class, $this->app);
-        $container->prepareSharedObject(EnvService::class);
-        $container->prepareSharedObject(SshService::class);
-        $container->prepareSharedObject(DevInitService::class);
+        $container->prepareSharedObject(EnvironmentAccessor::class);
+        $container->prepareSharedObject(SshKeyReader::class);
+        $container->prepareSharedObject(DevInitFacade::class);
         $container->prepareSharedObject(GithubService::class);
-        $container->prepareSharedObject(PstormCsFixerService::class);
-        $container->prepareSharedObject(PstormService::class);
+        $container->prepareSharedObject(PstormCsFixerConfigurator::class);
+        $container->prepareSharedObject(PstormConfigFinder::class);
 
         // Attributes
         $attributeResolver = $container->getAttributesResolver();

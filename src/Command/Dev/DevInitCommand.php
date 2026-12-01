@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Lyrasoft\Cli\Command\Dev;
 
 use InvalidArgumentException;
-use Lyrasoft\Cli\Services\DevInitService;
+use Lyrasoft\Cli\Services\DevInitFacade;
 use RuntimeException;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputOption;
@@ -22,7 +22,7 @@ class DevInitCommand implements CommandInterface
 
     private const DEFAULT_LANGUAGE = 'zh-TW';
 
-    public function __construct(private readonly DevInitService $service) {}
+    public function __construct(private readonly DevInitFacade $devInit) {}
 
     public function configure(Command $command): void
     {
@@ -65,7 +65,7 @@ class DevInitCommand implements CommandInterface
         }
 
         try {
-            $project = $this->service->inspectProject($root);
+            $project = $this->devInit->inspectProject($root);
         } catch (RuntimeException $e) {
             $io->errorStyle()->error($e->getMessage());
 
@@ -78,19 +78,19 @@ class DevInitCommand implements CommandInterface
             return 1;
         }
 
-        $supportsProjectSetup = $this->service->isVersionAtLeast($project['version'], 4, 2);
+        $supportsProjectSetup = $this->devInit->isVersionAtLeast($project['version'], 4, 2);
 
         if ($supportsProjectSetup) {
             if (
                 $this->choose($io, 'cs-fixer', 'Install and configure PHP CS Fixer?')
-                && $this->service->runLyraCommand($root, ['pstorm:cs-fixer'], $io) !== 0
+                && $this->devInit->runLyraCommand($root, ['pstorm:cs-fixer'], $io) !== 0
             ) {
                 return 1;
             }
 
             if (
                 $this->choose($io, 'git-hook', 'Register the project pre-commit hook?')
-                && $this->service->registerGitHook($root, $io) !== 0
+                && $this->devInit->registerGitHook($root, $io) !== 0
             ) {
                 return 1;
             }
@@ -132,8 +132,8 @@ class DevInitCommand implements CommandInterface
         $arguments = ['agents:install', '--lang=' . $language];
 
         return $useWindwalkerAgents
-            ? $this->service->runWindwalkerCommand($root, $arguments, $io)
-            : $this->service->runLyraCommand($root, $arguments, $io);
+            ? $this->devInit->runWindwalkerCommand($root, $arguments, $io)
+            : $this->devInit->runLyraCommand($root, $arguments, $io);
     }
 
     private function installMcp(string $root, bool $useWindwalkerAgents, IOInterface $io): int
@@ -141,7 +141,7 @@ class DevInitCommand implements CommandInterface
         $force = $io->getOption('force') === true;
 
         if (!$useWindwalkerAgents) {
-            return $this->service->installMcpConfig($root, $force, $io);
+            return $this->devInit->installMcpConfig($root, $force, $io);
         }
 
         $arguments = ['agents:mcp:install', '--target=copilot', '--id=windwalker-docs'];
@@ -150,7 +150,7 @@ class DevInitCommand implements CommandInterface
             $arguments[] = '--force';
         }
 
-        return $this->service->runWindwalkerCommand($root, $arguments, $io);
+        return $this->devInit->runWindwalkerCommand($root, $arguments, $io);
     }
 
     private function choose(IOInterface $io, string $option, string $question): bool

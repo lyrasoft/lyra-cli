@@ -12,9 +12,9 @@ declare(strict_types=1);
 namespace Lyrasoft\Cli\Command\Github;
 
 use Lyrasoft\Cli\Application;
-use Lyrasoft\Cli\Services\EnvService;
+use Lyrasoft\Cli\Services\EnvironmentAccessor;
 use Lyrasoft\Cli\Services\GithubService;
-use Lyrasoft\Cli\Services\SshService;
+use Lyrasoft\Cli\Services\SshKeyReader;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputOption;
 use Windwalker\Console\CommandInterface;
@@ -29,9 +29,9 @@ use Windwalker\Console\IOInterface;
 class AddSshCommand implements CommandInterface
 {
     public function __construct(
-        protected EnvService $envService,
+        protected EnvironmentAccessor $environmentAccessor,
         protected GithubService $githubService,
-        protected SshService $sshService,
+        protected SshKeyReader $sshKeyReader,
         protected Application $app
     ) {}
 
@@ -62,7 +62,7 @@ class AddSshCommand implements CommandInterface
     {
         $title = $io->getArgument('title');
 
-        $title = $title ?: $this->envService->getComputerNameOrAsk($io, 'Key title: ');
+        $title = $title ?: $this->environmentAccessor->getComputerNameOrAsk($io, 'Key title: ');
 
         $this->app->runCommand(
             'ssh-key',
@@ -87,7 +87,7 @@ class AddSshCommand implements CommandInterface
         if ($i) {
             $key = file_get_contents($i);
         } else {
-            $key = $this->sshService->getPubKey();
+            $key = $this->sshKeyReader->getPubKey();
         }
 
         $this->githubService->registerSshKey($title, $key);

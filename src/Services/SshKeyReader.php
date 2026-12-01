@@ -12,11 +12,11 @@ declare(strict_types=1);
 namespace Lyrasoft\Cli\Services;
 
 /**
- * The SshService class.
+ * The SshKeyReader class.
  */
-class SshService
+class SshKeyReader
 {
-    public function __construct(protected EnvService $envService) {}
+    public function __construct(protected EnvironmentAccessor $environmentAccessor) {}
 
     /**
      * getPubKey
@@ -39,7 +39,7 @@ class SshService
      */
     public function getRsaFile(): string
     {
-        return $this->envService->getUserDir() . '/.ssh/id_rsa';
+        return $this->environmentAccessor->getUserDir() . '/.ssh/id_rsa';
     }
 
     /**

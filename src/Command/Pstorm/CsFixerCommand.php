@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Lyrasoft\Cli\Command\Pstorm;
 
-use Lyrasoft\Cli\Services\PstormCsFixerService;
+use Lyrasoft\Cli\Services\PstormCsFixerConfigurator;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputOption;
 use Windwalker\Console\CommandInterface;
@@ -14,7 +14,7 @@ use Windwalker\Console\IOInterface;
 #[CommandWrapper(description: 'Install and enable PHP CS Fixer for this PhpStorm project.')]
 class CsFixerCommand implements CommandInterface
 {
-    public function __construct(private readonly PstormCsFixerService $csFixer) {}
+    public function __construct(private readonly PstormCsFixerConfigurator $csFixer) {}
 
     public function configure(Command $command): void
     {
