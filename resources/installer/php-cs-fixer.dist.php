@@ -13,9 +13,9 @@ $finder = Finder::create()
     ->exclude(['vendor', 'node_modules', 'tmp', 'cache'])
     ->notName(['*.blade.php', '*.edge.php']);
 
-return new Config()
+return (new Config())
     ->setRiskyAllowed($useWindwalkerRules)
-    ->setRules($useWindwalkerRules ? require $windwalkerRules : ['@PSR12' => true])
+    ->setRules($useWindwalkerRules ? require $windwalkerRules : ['@PER-CS' => true])
     ->setIndent('    ')
     ->setLineEnding("\n")
     ->setFinder($finder);

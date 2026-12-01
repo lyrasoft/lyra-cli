@@ -86,7 +86,7 @@ final class PstormCsFixerCommandTest extends CommandTestCase
         );
         $freshConfig = $fresh . '/.php-cs-fixer.dist.php';
         $rules = require $freshConfig;
-        self::assertSame(['@PSR12' => true], $rules->getRules(), 'Generated ruleset fallback');
+        self::assertSame(['@PER-CS' => true], $rules->getRules(), 'Generated ruleset fallback');
         Filesystem::write($fresh . '/vendor/windwalker/core/.php-cs-fixer.rules.php', "<?php return ['single_quote' => true];");
         $rules = require $freshConfig;
         self::assertSame(['single_quote' => true], $rules->getRules(), 'Generated ruleset can use Windwalker rules');

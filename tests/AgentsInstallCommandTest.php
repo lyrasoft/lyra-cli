@@ -140,6 +140,18 @@ class ProcessTestAgentsInstallCommand extends AgentsInstallCommand
     }
 }
 
+/**
+ * Exposes token cache path resolution for isolated home-directory tests.
+ * Remove when the command no longer owns this cache path.
+ */
+class TokenPathAgentsInstallCommand extends AgentsInstallCommand
+{
+    public function getTokenCachePath(): string
+    {
+        return $this->tokenCachePath();
+    }
+}
+
 final class AgentsInstallCommandTest extends CommandTestCase
 {
     private string|false $originalToken;
@@ -165,6 +177,28 @@ final class AgentsInstallCommandTest extends CommandTestCase
     private function seedCachedToken(): void
     {
         $this->filesystem->dumpFile($this->cache, "test-token\n");
+    }
+
+    public function testUsesGithubTokenCacheInUserLyraDirectory(): void
+    {
+        $hadHome = array_key_exists('HOME', $_SERVER);
+        $home = $_SERVER['HOME'] ?? null;
+        $_SERVER['HOME'] = $this->directory;
+
+        try {
+            $path = (new TokenPathAgentsInstallCommand())->getTokenCachePath();
+
+            self::assertSame(
+                $this->directory . DIRECTORY_SEPARATOR . '.lyra' . DIRECTORY_SEPARATOR . '.github.token',
+                $path
+            );
+        } finally {
+            if ($hadHome) {
+                $_SERVER['HOME'] = $home;
+            } else {
+                unset($_SERVER['HOME']);
+            }
+        }
     }
 
     private function rateLimit(): Response
@@ -205,7 +239,7 @@ final class AgentsInstallCommandTest extends CommandTestCase
     public function testRetriesRateLimitAndCachesAcceptedToken(): void
     {
         $handler = new TestAgentsInstallCommand([$this->rateLimit(), $this->tree(), $this->content()], $this->cache);
-        [$status, $output, $io] = $this->runInstall($handler, ['--no-link' => true], [true, true], 'test-token');
+        [$status, $output, $io] = $this->runInstall($handler, ['--no-link' => true], [true], 'test-token');
         self::assertTrue($status === 0 && $io->hiddenQuestions === 1, 'Rate-limit retry did not succeed.');
         self::assertTrue($handler->tokens === [null, 'test-token'], 'Retry did not use the entered token.');
         self::assertTrue(file_get_contents($this->cache) === "test-token\n", 'Token was not cached.');
@@ -332,17 +366,49 @@ final class AgentsInstallCommandTest extends CommandTestCase
         self::assertTrue($status === 1 && file_get_contents($this->cache) === "test-token\n", 'Invalid token replaced cache.');
     }
 
-    public function testDeclinedCacheUsesSessionTokenForSubsequentRepositories(): void
+    public function testPromptedTokenIsCachedAndUsedForSubsequentRepositories(): void
     {
         $this->seedCachedToken();
         $this->filesystem->dumpFile('.agents/skills/test/SKILL.md', 'test skill');
         $handler = new TestAgentsInstallCommand([$this->rateLimit(), $this->tree(), $this->tree()], $this->cache);
-        [$status] = $this->runInstall($handler, ['repo' => ['one/repo', 'two/repo'], '--no-link' => true], [true, false], 'session-token');
-        self::assertTrue($status === 0 && file_get_contents($this->cache) === "test-token\n", 'Declined cache was modified.');
+        [$status] = $this->runInstall(
+            $handler,
+            ['repo' => ['one/repo', 'two/repo'], '--no-link' => true],
+            [true],
+            'session-token'
+        );
+        self::assertTrue(
+            $status === 0 && file_get_contents($this->cache) === "session-token\n",
+            'Prompted token was not cached.'
+        );
         self::assertTrue(
             $handler->requests[2]['request']->getHeaderLine('Authorization') === 'Bearer session-token',
             'Retry token was not retained for subsequent repositories.'
         );
+    }
+
+    public function testInvalidCachedTokenPromptsForReplacementAndCachesIt(): void
+    {
+        $this->seedCachedToken();
+        $handler = new TestAgentsInstallCommand([new Response(401), $this->tree(), $this->content()], $this->cache);
+        [$status, $output, $io] = $this->runInstall($handler, ['--no-link' => true], [], 'replacement-token');
+
+        self::assertSame(0, $status);
+        self::assertSame(1, $io->hiddenQuestions);
+        self::assertSame("replacement-token\n", file_get_contents($this->cache));
+        self::assertStringContainsString('GitHub token is invalid or expired.', $output);
+        self::assertSame(['test-token', 'replacement-token'], $handler->tokens);
+    }
+
+    public function testInvalidTokenDoesNotPromptInNonInteractiveMode(): void
+    {
+        $this->seedCachedToken();
+        $handler = new TestAgentsInstallCommand([new Response(401)], $this->cache);
+        [$status, $output, $io] = $this->runInstall($handler, ['--no-link' => true], [], null, false);
+
+        self::assertSame(1, $status);
+        self::assertSame(0, $io->hiddenQuestions);
+        self::assertStringContainsString('GitHub token is invalid or expired.', $output);
     }
 
     public function testDecliningRetryAfter429Fails(): void

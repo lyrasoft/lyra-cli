@@ -39,52 +39,53 @@ class AgentsInstallCommand implements CommandInterface
         $command->addArgument(
             'repo',
             InputArgument::IS_ARRAY,
-            'GitHub repositories (owner/name). Defaults to lyrasoft/skills.'
+            'GitHub repositories (owner/name). Defaults to lyrasoft/skills.',
         );
         $command->addOption(
             'ref',
             null,
             InputOption::VALUE_REQUIRED,
             'The branch, tag or commit.',
-            'staging'
+            'staging',
         );
         $command->addOption(
             'path',
             'p',
             InputOption::VALUE_REQUIRED | InputOption::VALUE_IS_ARRAY,
-            'Sub paths inside files/{lang} to install. Empty means all.'
+            'Sub paths inside files/{lang} to install. Empty means all.',
         );
         $command->addOption(
             'skills',
             's',
             InputOption::VALUE_NONE,
-            'Only install the skills directory.'
+            'Only install the skills directory.',
         );
         $command->addOption(
             'lang',
             'l',
             InputOption::VALUE_REQUIRED,
             'The language directory.',
-            'zh-TW'
+            'zh-TW',
         );
         $command->addOption(
             'target',
             't',
             InputOption::VALUE_REQUIRED,
             'The install directory, relative to the project root.',
-            '.agents'
+            '.agents',
         );
         $command->addOption(
             'token',
             null,
             InputOption::VALUE_REQUIRED,
-            'GitHub token for private repos or rate limits. Defaults to env GITHUB_TOKEN or the cached token.'
+            'GitHub token for private repos or rate limits. Defaults to env GITHUB_TOKEN or ~/.lyra/.github.token; '
+            . 'invalid tokens prompt for a replacement.',
         );
         $command->addOption(
             'no-link',
             null,
             InputOption::VALUE_NONE,
-            'Do not write instruction links in AGENTS.md or .github/copilot-instructions.md.'
+            'Do not write instruction links in AGENTS.md or .github/copilot-instructions.md.',
         );
         $command->addOption('force', 'f', InputOption::VALUE_NONE, 'Overwrite existing files.');
     }
@@ -98,8 +99,8 @@ class AgentsInstallCommand implements CommandInterface
         $base = 'files/' . $lang . '/';
         $paths = array_values(
             array_filter(
-                array_map(static fn(string $path): string => trim($path, '/\\'), (array) $io->getOption('path'))
-            )
+                array_map(static fn(string $path): string => trim($path, '/\\'), (array) $io->getOption('path')),
+            ),
         );
 
         if ($io->getOption('skills')) {
@@ -187,7 +188,7 @@ class AgentsInstallCommand implements CommandInterface
 
     protected function findGithubCli(): ?string
     {
-        return new ExecutableFinder()->find('gh');
+        return (new ExecutableFinder())->find('gh');
     }
 
     protected function ghApi(IOInterface $io, string $gh, string $endpoint): ?string
@@ -213,7 +214,7 @@ class AgentsInstallCommand implements CommandInterface
 
         if (!$process->isSuccessful()) {
             $io->errorStyle()->warning(
-                'gh api failed (exit code ' . $process->getExitCode() . '). Falling back to HTTP.'
+                'gh api failed (exit code ' . $process->getExitCode() . '). Falling back to HTTP.',
             );
 
             return null;
@@ -247,7 +248,7 @@ class AgentsInstallCommand implements CommandInterface
         array $paths,
         string $target,
         string $targetName,
-        bool $force
+        bool $force,
     ): ?array {
         $url = "https://api.github.com/repos/$repo/git/trees/" . rawurlencode($ref) . '?recursive=1';
         $treeBody = null;
@@ -286,26 +287,39 @@ class AgentsInstallCommand implements CommandInterface
                 break;
             }
 
+            if ($treeResponse->getStatusCode() === 401) {
+                if ($attempt === 0 && $io->isInteractive()) {
+                    $io->errorStyle()->warning('GitHub token is invalid or expired.');
+                    $newToken = $this->askForToken($io);
+
+                    if ($newToken === null) {
+                        return null;
+                    }
+
+                    $cacheToken = true;
+                    $http = $this->createHttpClient($newToken);
+
+                    continue;
+                }
+
+                $io->errorStyle()->error('GitHub token is invalid or expired.');
+
+                return null;
+            }
+
             if ($this->isRateLimited($treeResponse)) {
                 $io->errorStyle()->warning('GitHub API rate limit reached.');
 
                 if ($attempt === 0 && $io->isInteractive()
                     && $io->askConfirmation('Provide a GitHub token and retry? [y/N] ', false)
                 ) {
-                    $question = new Question('GitHub token: ');
-                    $question->setHiddenFallback(false);
-                    $newToken = trim((string) $io->askAndHideAnswer($question));
+                    $newToken = $this->askForToken($io);
 
-                    if ($newToken === '') {
-                        $io->errorStyle()->error('No GitHub token was provided.');
-
+                    if ($newToken === null) {
                         return null;
                     }
 
-                    $cacheToken = $io->askConfirmation(
-                        'Cache this token in the CLI tmp directory for future runs? [y/N] ',
-                        false
-                    );
+                    $cacheToken = true;
                     $http = $this->createHttpClient($newToken);
 
                     continue;
@@ -333,7 +347,7 @@ class AgentsInstallCommand implements CommandInterface
 
         if ($cacheToken && $newToken !== null) {
             $this->cacheToken($newToken);
-            $io->writeln('<info>Cached</info> GitHub token in the CLI tmp directory.');
+            $io->writeln('<info>Cached</info> GitHub token in ~/.lyra/.github.token.');
         }
 
         $skipped = 0;
@@ -390,7 +404,7 @@ class AgentsInstallCommand implements CommandInterface
             $target,
             $targetName,
             $io,
-            &$written
+            &$written,
         ): bool {
             if ($content === null) {
                 return false;
@@ -412,7 +426,7 @@ class AgentsInstallCommand implements CommandInterface
                     if (!$save($path, $content)) {
                         $httpDownloads[$path] = $downloads[$path];
                     }
-                }
+                },
             );
         }
 
@@ -424,13 +438,13 @@ class AgentsInstallCommand implements CommandInterface
                     . implode('/', array_map('rawurlencode', explode('/', $path)));
             }
 
-            new HttpBlobDownloader($io, $this->getHttpClient($io, $http))->download(
+            (new HttpBlobDownloader($io, $this->getHttpClient($io, $http)))->download(
                 $httpTargets,
                 function (string $path, ?string $content) use ($save, &$failed): void {
                     if (!$save($path, $content)) {
                         $failed = true;
                     }
-                }
+                },
             );
 
             if ($failed) {
@@ -467,7 +481,43 @@ class AgentsInstallCommand implements CommandInterface
 
     protected function tokenCachePath(): string
     {
-        return LYRA_TMP . '/agents-github-token';
+        $home = null;
+
+        foreach (
+            [
+                $_SERVER['HOME'] ?? null,
+                $_SERVER['USERPROFILE'] ?? null,
+                getenv('HOME'),
+                getenv('USERPROFILE'),
+            ] as $candidate
+        ) {
+            if (is_string($candidate) && $candidate !== '') {
+                $home = $candidate;
+
+                break;
+            }
+        }
+
+        if ($home === null) {
+            throw new RuntimeException('Cannot determine the user home directory for the GitHub token cache.');
+        }
+
+        return rtrim($home, '/\\') . DIRECTORY_SEPARATOR . '.lyra' . DIRECTORY_SEPARATOR . '.github.token';
+    }
+
+    protected function askForToken(IOInterface $io): ?string
+    {
+        $question = new Question('GitHub token: ');
+        $question->setHiddenFallback(false);
+        $token = trim((string) $io->askAndHideAnswer($question));
+
+        if ($token === '') {
+            $io->errorStyle()->error('No GitHub token was provided.');
+
+            return null;
+        }
+
+        return $token;
     }
 
     protected function readCachedToken(): ?string
