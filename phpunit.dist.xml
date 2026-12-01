@@ -10,4 +10,16 @@
             <directory>tests</directory>
         </testsuite>
     </testsuites>
+    <source>
+        <include>
+            <directory suffix=".php">src</directory>
+            <directory suffix=".php">windwalker/console</directory>
+        </include>
+    </source>
+    <coverage>
+        <report>
+            <html outputDirectory="tmp/coverage/html"/>
+            <clover outputFile="tmp/coverage/clover.xml"/>
+        </report>
+    </coverage>
 </phpunit>

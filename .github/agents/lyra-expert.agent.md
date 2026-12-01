@@ -13,10 +13,10 @@ description: '深入理解 LYRASOFT/Windwalker 程式碼的專家。適用於追
 
 ## 必要流程
 
-- 閱讀專案內的 instructions，尤其 `../instructions/skills-lookup.instructions.md` 了解如何搜尋專案內的知識來源。
+- 閱讀專案內的 instructions，尤其 `.agents/instructions/skills-lookup.instructions.md` 了解如何搜尋專案內的知識來源。
 - 根據目前的上下文與工作指令，使用對應工具搜尋相關知識，可用 sub-agent 執行：
   - 內建 `search_code_subagent`、`grep`、`glob` 等工具
-  - Windwalker MCP, Search API 等：`../instructions/windwalker.instructions.md`
+  - Windwalker MCP, Search API 等：`.agents/instructions/windwalker.instructions.md`
   - Atlassian Confluence MCP，搜尋組織內的知識文件
   - GitHub MCP 搜尋 `lyrasoft` 組織內的過往程式碼與文件
 - 開始執行工作時，開啟最少一個 sub-agent 執行工作，主 agent 負責檢核其製作品質與成果。
@@ -44,4 +44,4 @@ description: '深入理解 LYRASOFT/Windwalker 程式碼的專家。適用於追
 
 ## 驗證
 
-- 程式碼必須符合 LYRASOFT 品質標準，依照 `../../.agents/prompts/quality-fix.prompt.md` 嚴格執行此標準。
+- 程式碼必須符合 LYRASOFT 品質標準，依照 `.agents/prompts/quality-fix.prompt.md` 嚴格執行此標準。
