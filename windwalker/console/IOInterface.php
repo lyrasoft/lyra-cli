@@ -84,6 +84,16 @@ interface IOInterface extends InputInterface, OutputInterface
     public function ask(string|Question $question, ?string $default = null): mixed;
 
     /**
+     * Select a single option and return its original key.
+     *
+     * @param  array<int|string, string>  $options  Map of option keys to labels.
+     * @param  int|string|null            $default  An existing option key, or null for no default.
+     *
+     * @return  int|string|null  The selected key, or the default in non-interactive mode.
+     */
+    public function askSelect(string $question, array $options, mixed $default = null): mixed;
+
+    /**
      * askConfirmation
      *
      * @param  string|ConfirmationQuestion  $question

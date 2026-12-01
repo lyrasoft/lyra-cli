@@ -11,6 +11,7 @@ declare(strict_types=1);
 
 namespace Windwalker\Console;
 
+use Laravel\Prompts\Prompt;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Exception\InvalidArgumentException;
 use Symfony\Component\Console\Exception\RuntimeException;
@@ -19,10 +20,16 @@ use Symfony\Component\Console\Helper\QuestionHelper;
 use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Input\InputDefinition;
 use Symfony\Component\Console\Input\InputInterface;
+use Symfony\Component\Console\Input\StreamableInputInterface;
+use Symfony\Component\Console\Output\ConsoleOutputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
+use Symfony\Component\Console\Output\StreamOutput;
+use Symfony\Component\Console\Question\ChoiceQuestion;
 use Symfony\Component\Console\Question\ConfirmationQuestion;
 use Symfony\Component\Console\Question\Question;
 use Symfony\Component\Console\Style\SymfonyStyle;
+
+use function Laravel\Prompts\select;
 
 /**
  * The IO class.
@@ -83,6 +90,57 @@ class IO implements IOInterface
             $this->output,
             $question
         );
+    }
+
+    /**
+     * @inheritDoc
+     */
+    public function askSelect(string $question, array $options, mixed $default = null): mixed
+    {
+        if ($options === []) {
+            throw new InvalidArgumentException('askSelect() requires at least one option.');
+        }
+
+        $keys = array_combine(range(1, count($options)), array_keys($options));
+        $defaultIndex = $default === null ? null : array_search($default, $keys, true);
+
+        if ($defaultIndex === false) {
+            throw new InvalidArgumentException('The default selection must be a key of the options.');
+        }
+
+        if (!$this->isInteractive()) {
+            return $default;
+        }
+
+        // A non-list menu makes both prompt backends select by index, even when labels repeat.
+        $choices = array_combine(array_keys($keys), array_values($options));
+        $output = $this->output instanceof ConsoleOutputInterface ? $this->output->getErrorOutput() : $this->output;
+
+        if (
+            PHP_OS_FAMILY !== 'Windows'
+            && stream_isatty(STDIN)
+            && $output instanceof StreamOutput
+            && stream_isatty($output->getStream())
+            && $output->isDecorated()
+            && !($this->input instanceof StreamableInputInterface && $this->input->getStream() !== null)
+        ) {
+            Prompt::setOutput($output);
+            $index = select($question, $choices, $defaultIndex);
+        } else {
+            $choice = new ChoiceQuestion($question, $choices, $defaultIndex);
+            $choice->setAutocompleterValues(null);
+            $choice->setValidator(static function (mixed $answer) use ($choices): int {
+                if ((!is_string($answer) && !is_int($answer)) || !isset($choices[$answer])) {
+                    throw new InvalidArgumentException('Enter one of the displayed option numbers.');
+                }
+
+                return (int) $answer;
+            });
+
+            $index = $this->ask($choice);
+        }
+
+        return $index === null ? null : $keys[$index];
     }
 
     /**

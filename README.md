@@ -201,3 +201,7 @@ lyra-cli 的目錄在 `{COMPOSER_HOME}/vendor/lyrasoft/cli` 內。
 See: https://github.com/lyrasoft/lyra-cli/blob/6c76cacd4a62393337e6c37f49f80dd263bd920d/lyra#L34
 
 之後的寫法請參考: [Windwalker Console](https://github.com/ventoviro/windwalker-console#windwalker-console)
+
+需要從選單選一項時，可用 `$io->askSelect('Select a mode', ['local' => 'Local', 'team' => 'Team'], 'local')`。
+它會回傳選項的原始鍵。在支援的互動終端可用方向鍵選擇；Windows 或不支援方向鍵選單的輸入／輸出環境
+會顯示編號選單。`--no-interaction` 不會提問，會直接回傳預設鍵；未提供預設值時回傳 `null`。

@@ -16,6 +16,9 @@ return [
     'autocomplete' => \Lyrasoft\Cli\Command\AutoCompleteCommand::class,
     '_completion' => \Stecman\Component\Symfony\Console\BashCompletion\CompletionCommand::class,
 
+    // Dev
+    'dev:init' => \Lyrasoft\Cli\Command\Dev\InitCommand::class,
+
     // Github
     'github:add-ssh' => \Lyrasoft\Cli\Command\Github\AddSshCommand::class,
     'github:deploy-key' => \Lyrasoft\Cli\Command\Github\DeployKeyCommand::class,
