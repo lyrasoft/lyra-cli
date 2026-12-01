@@ -31,7 +31,8 @@
         "windwalker/event": "^4.0",
         "windwalker/filesystem": "^4.0",
         "windwalker/http": "^4.0",
-        "windwalker/utilities": "^4.0"
+        "windwalker/utilities": "^4.0",
+        "laravel/prompts": "^0.3.28"
     },
     "require-dev": {
         "roave/security-advisories": "dev-master"
@@ -47,7 +48,7 @@
     },
     "config": {
         "platform": {
-            "php": "8.2.0"
+            "php": "8.2.36"
         },
         "allow-plugins": {
             "php-http/discovery": true

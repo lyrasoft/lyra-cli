@@ -75,6 +75,11 @@ lyra agents:install --path instructions
 lyra agents:install --force
 ```
 
+遇到 GitHub API rate limit 時，互動模式可輸入 token 重試，並選擇是否快取。
+指令會優先透過已登入的 GitHub CLI (`gh`) 讀取檔案，無法使用時再以 HTTP 下載。
+快取會以明文儲存在 lyra-cli 的 `tmp/agents-github-token`，未加密；Windows 上的存取權限取決於該目錄的 ACL。
+可刪除該檔案清除快取，重新安裝或更新 CLI 時也可能被移除。HTTP 下載時，`--token` 與 `GITHUB_TOKEN` 的優先順序高於快取。
+
 ### 更新 PhpStorm 設定檔
 
 我們的常用設定檔有三組，分別是 CodeStyle, FileTemplate 與 LiveTemplate

@@ -14,9 +14,15 @@ namespace Lyrasoft\Cli\Command;
 use GuzzleHttp\Client;
 use GuzzleHttp\Exception\GuzzleException;
 use JsonException;
+use Psr\Http\Message\ResponseInterface;
+use RuntimeException;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputArgument;
 use Symfony\Component\Console\Input\InputOption;
+use Symfony\Component\Console\Question\Question;
+use Symfony\Component\Process\Exception\ExceptionInterface as ProcessExceptionInterface;
+use Symfony\Component\Process\ExecutableFinder;
+use Symfony\Component\Process\Process;
 use Windwalker\Console\CommandInterface;
 use Windwalker\Console\CommandWrapper;
 use Windwalker\Console\IOInterface;
@@ -69,7 +75,7 @@ class AgentsInstallCommand implements CommandInterface
             'token',
             null,
             InputOption::VALUE_REQUIRED,
-            'GitHub token for private repos or rate limits. Defaults to env GITHUB_TOKEN.'
+            'GitHub token for private repos or rate limits. Defaults to env GITHUB_TOKEN or the cached token.'
         );
         $command->addOption(
             'no-link',
@@ -82,6 +88,7 @@ class AgentsInstallCommand implements CommandInterface
 
     public function execute(IOInterface $io): int
     {
+        $gh = $this->findGithubCli();
         $repos = (array) $io->getArgument('repo') ?: ['lyrasoft/skills'];
         $ref = (string) $io->getOption('ref');
         $lang = trim((string) $io->getOption('lang'), '/\\');
@@ -130,22 +137,12 @@ class AgentsInstallCommand implements CommandInterface
         $root = getcwd();
         $target = $root . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $targetName);
         $force = (bool) $io->getOption('force');
-        $token = $io->getOption('token') ?: getenv('GITHUB_TOKEN') ?: null;
-        $headers = [
-            'Accept' => 'application/vnd.github+json',
-            'User-Agent' => 'lyra-cli',
-        ];
-
-        if ($token) {
-            $headers['Authorization'] = 'Bearer ' . $token;
-        }
-
-        $http = new Client(['headers' => $headers, 'http_errors' => false]);
+        $http = null;
         $written = 0;
         $skipped = 0;
 
         foreach ($repos as $repo) {
-            $result = $this->installRepo($io, $http, $repo, $ref, $base, $paths, $target, $targetName, $force);
+            $result = $this->installRepo($io, $http, $gh, $repo, $ref, $base, $paths, $target, $targetName, $force);
 
             if ($result === null) {
                 return 1;
@@ -170,6 +167,67 @@ class AgentsInstallCommand implements CommandInterface
         return 0;
     }
 
+    protected function createHttpClient(?string $token): Client
+    {
+        $headers = [
+            'Accept' => 'application/vnd.github+json',
+            'User-Agent' => 'lyra-cli',
+        ];
+
+        if ($token) {
+            $headers['Authorization'] = 'Bearer ' . $token;
+        }
+
+        return new Client(['headers' => $headers, 'http_errors' => false]);
+    }
+
+    protected function findGithubCli(): ?string
+    {
+        return (new ExecutableFinder())->find('gh');
+    }
+
+    protected function ghApi(IOInterface $io, string $gh, string $endpoint): ?string
+    {
+        $process = new Process([
+            $gh,
+            'api',
+            '--hostname',
+            'github.com',
+            '--header',
+            'Accept: application/vnd.github+json',
+            $endpoint,
+        ]);
+        $process->setTimeout(60);
+
+        try {
+            $process->run();
+        } catch (ProcessExceptionInterface $e) {
+            $io->errorStyle()->warning('Could not run gh api: ' . $e->getMessage() . '. Falling back to HTTP.');
+
+            return null;
+        }
+
+        if (!$process->isSuccessful()) {
+            $io->errorStyle()->warning(
+                'gh api failed (exit code ' . $process->getExitCode() . '). Falling back to HTTP.'
+            );
+
+            return null;
+        }
+
+        return $process->getOutput();
+    }
+
+    protected function getHttpClient(IOInterface $io, ?Client &$http): Client
+    {
+        if ($http === null) {
+            $token = $io->getOption('token') ?: getenv('GITHUB_TOKEN') ?: $this->readCachedToken();
+            $http = $this->createHttpClient($token);
+        }
+
+        return $http;
+    }
+
     /**
      * @param  string[]  $paths
      *
@@ -177,7 +235,8 @@ class AgentsInstallCommand implements CommandInterface
      */
     protected function installRepo(
         IOInterface $io,
-        Client $http,
+        ?Client &$http,
+        ?string $gh,
         string $repo,
         string $ref,
         string $base,
@@ -186,24 +245,76 @@ class AgentsInstallCommand implements CommandInterface
         string $targetName,
         bool $force
     ): ?array {
-        try {
-            $treeResponse = $http->get(
-                "https://api.github.com/repos/$repo/git/trees/" . rawurlencode($ref) . '?recursive=1'
-            );
-        } catch (GuzzleException $e) {
-            $io->errorStyle()->error($e->getMessage());
+        $url = "https://api.github.com/repos/$repo/git/trees/" . rawurlencode($ref) . '?recursive=1';
+        $treeBody = null;
 
-            return null;
+        if ($gh !== null) {
+            $treeBody = $this->ghApi($io, $gh, "repos/$repo/git/trees/" . rawurlencode($ref) . '?recursive=1');
+
+            if ($treeBody !== null) {
+                try {
+                    $tree = json_decode($treeBody, true, 512, JSON_THROW_ON_ERROR);
+                    if (!is_array($tree) || !is_array($tree['tree'] ?? null)) {
+                        throw new JsonException('Missing file tree.');
+                    }
+                } catch (JsonException $e) {
+                    $io->errorStyle()->warning('Invalid gh api tree response. Falling back to HTTP.');
+                    $treeBody = null;
+                }
+            }
         }
 
-        if ($treeResponse->getStatusCode() < 200 || $treeResponse->getStatusCode() >= 300) {
+        $useGh = $treeBody !== null;
+        $cacheToken = false;
+        $newToken = null;
+
+        for ($attempt = 0; !$useGh && $attempt < 2; $attempt++) {
+            try {
+                $treeResponse = $this->getHttpClient($io, $http)->get($url);
+            } catch (GuzzleException $e) {
+                $io->errorStyle()->error($e->getMessage());
+
+                return null;
+            }
+
+            if ($treeResponse->getStatusCode() >= 200 && $treeResponse->getStatusCode() < 300) {
+                $treeBody = (string) $treeResponse->getBody();
+                break;
+            }
+
+            if ($this->isRateLimited($treeResponse)) {
+                $io->errorStyle()->warning('GitHub API rate limit reached.');
+
+                if ($attempt === 0 && $io->isInteractive()
+                    && $io->askConfirmation('Provide a GitHub token and retry? [y/N] ', false)
+                ) {
+                    $question = new Question('GitHub token: ');
+                    $question->setHiddenFallback(false);
+                    $newToken = trim((string) $io->askAndHideAnswer($question));
+
+                    if ($newToken === '') {
+                        $io->errorStyle()->error('No GitHub token was provided.');
+
+                        return null;
+                    }
+
+                    $cacheToken = $io->askConfirmation(
+                        'Cache this token in the CLI tmp directory for future runs? [y/N] ',
+                        false
+                    );
+                    $http = $this->createHttpClient($newToken);
+
+                    continue;
+                }
+            }
+
             $io->errorStyle()->error('GitHub API request failed: ' . $treeResponse->getStatusCode());
 
             return null;
         }
 
         try {
-            $items = json_decode((string) $treeResponse->getBody(), true, 512, JSON_THROW_ON_ERROR)['tree'] ?? null;
+            $items = json_decode($treeBody, true, 512, JSON_THROW_ON_ERROR)['tree'] ?? null;
         } catch (JsonException $e) {
             $io->errorStyle()->error('Could not parse GitHub tree response: ' . $e->getMessage());
 
@@ -214,6 +325,11 @@ class AgentsInstallCommand implements CommandInterface
             $io->errorStyle()->error('GitHub tree response does not contain a file tree.');
 
             return null;
+        }
+
+        if ($cacheToken && $newToken !== null) {
+            $this->cacheToken($newToken);
+            $io->writeln('<info>Cached</info> GitHub token in the CLI tmp directory.');
         }
 
         $skipped = 0;
@@ -243,14 +359,46 @@ class AgentsInstallCommand implements CommandInterface
                 continue;
             }
 
-            $downloads[$item['path']] = $dest;
+            $downloads[$item['path']] = ['dest' => $dest, 'sha' => $item['sha'] ?? null];
         }
 
         $written = 0;
 
-        foreach ($downloads as $path => $dest) {
+        foreach ($downloads as $path => $download) {
+            $dest = $download['dest'];
+            $body = null;
+
+            if ($useGh && is_string($download['sha']) && preg_match('/^[a-f0-9]{40,64}$/i', $download['sha'])) {
+                $blob = $this->ghApi($io, $gh, "repos/$repo/git/blobs/{$download['sha']}");
+
+                if ($blob !== null) {
+                    $data = json_decode($blob, true);
+                    $content = is_array($data) && ($data['encoding'] ?? null) === 'base64'
+                        && is_string($data['content'] ?? null)
+                        ? base64_decode(str_replace(["\r", "\n"], '', $data['content']), true)
+                        : false;
+
+                    if ($content === false) {
+                        $io->errorStyle()->warning("Invalid gh api blob response for $path. Falling back to HTTP.");
+                    } else {
+                        $body = $content;
+                    }
+                }
+            } elseif ($useGh) {
+                $io->errorStyle()->warning("Missing blob SHA for $path. Falling back to HTTP.");
+            }
+
+            if ($body !== null) {
+                Filesystem::mkdir(dirname($dest));
+                Filesystem::write($dest, $body);
+                $written++;
+                $io->writeln("<info>Write</info> $targetName/" . substr($dest, strlen($target) + 1));
+
+                continue;
+            }
+
             try {
-                $response = $http->get(
+                $response = $this->getHttpClient($io, $http)->get(
                     "https://raw.githubusercontent.com/$repo/" . rawurlencode($ref) . '/'
                     . implode('/', array_map('rawurlencode', explode('/', $path)))
                 );
@@ -273,6 +421,88 @@ class AgentsInstallCommand implements CommandInterface
         }
 
         return [$written, $skipped];
+    }
+
+    protected function isRateLimited(ResponseInterface $response): bool
+    {
+        $status = $response->getStatusCode();
+
+        if ($status === 429) {
+            return true;
+        }
+
+        if ($status !== 403) {
+            return false;
+        }
+
+        $body = json_decode((string) $response->getBody(), true);
+
+        return $response->getHeaderLine('X-RateLimit-Remaining') === '0'
+            || (is_array($body) && is_string($body['message'] ?? null)
+                && stripos($body['message'], 'rate limit') !== false);
+    }
+
+    protected function tokenCachePath(): string
+    {
+        return LYRA_TMP . '/agents-github-token';
+    }
+
+    protected function readCachedToken(): ?string
+    {
+        $path = $this->tokenCachePath();
+
+        if (!file_exists($path) && !is_link($path)) {
+            return null;
+        }
+
+        if (is_link($path) || !is_file($path) || !is_readable($path)) {
+            throw new RuntimeException('Cannot read the cached GitHub token: ' . $path);
+        }
+
+        $token = file_get_contents($path);
+
+        if ($token === false || trim($token) === '') {
+            throw new RuntimeException('Cannot read the cached GitHub token: ' . $path);
+        }
+
+        return trim($token);
+    }
+
+    protected function cacheToken(string $token): void
+    {
+        $path = $this->tokenCachePath();
+        $directory = dirname($path);
+
+        if (!is_dir($directory) && !mkdir($directory, 0700, true) && !is_dir($directory)) {
+            throw new RuntimeException('Cannot create token cache directory: ' . $directory);
+        }
+
+        if (is_link($path) || (file_exists($path) && !is_file($path))) {
+            throw new RuntimeException('Cannot write the cached GitHub token: ' . $path);
+        }
+
+        $oldUmask = umask(0077);
+        try {
+            $file = fopen($path, 'c+b');
+        } finally {
+            umask($oldUmask);
+        }
+
+        if ($file === false) {
+            throw new RuntimeException('Cannot write the cached GitHub token: ' . $path);
+        }
+
+        try {
+            if (PHP_OS_FAMILY !== 'Windows' && !chmod($path, 0600)) {
+                throw new RuntimeException('Cannot restrict permissions on the cached GitHub token: ' . $path);
+            }
+
+            if (!ftruncate($file, 0) || fwrite($file, $token . "\n") !== strlen($token) + 1 || !fflush($file)) {
+                throw new RuntimeException('Cannot write the cached GitHub token: ' . $path);
+            }
+        } finally {
+            fclose($file);
+        }
     }
 
     /**
