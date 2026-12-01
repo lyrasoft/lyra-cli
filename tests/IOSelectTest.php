@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\TestCase;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Exception\InvalidArgumentException;
 use Symfony\Component\Console\Helper\HelperSet;
@@ -10,71 +12,78 @@ use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Output\BufferedOutput;
 use Windwalker\Console\IO;
 
-$autoload = __DIR__ . '/../vendor/autoload.php';
-if (!is_file($autoload)) {
-    $autoload = __DIR__ . '/../../../autoload.php';
-}
-require $autoload;
-
-function checkSelect(bool $condition, string $message): void
+final class IOSelectTest extends TestCase
 {
-    if (!$condition) {
-        throw new RuntimeException($message);
+    private const OPTIONS = ['local' => 'Same label', 7 => 'Same label'];
+
+    private ArrayInput $input;
+    private BufferedOutput $output;
+    private IO $io;
+
+    protected function setUp(): void
+    {
+        $command = new Command('test:select');
+        $command->setHelperSet(new HelperSet([new QuestionHelper()]));
+        $this->input = new ArrayInput([]);
+        $this->output = new BufferedOutput();
+        $this->io = new IO($this->input, $this->output, $command);
     }
-}
 
-$command = new Command('test:select');
-$command->setHelperSet(new HelperSet([new QuestionHelper()]));
-$input = new ArrayInput([]);
-$output = new BufferedOutput();
-$io = new IO($input, $output, $command);
-$options = ['local' => 'Same label', 7 => 'Same label'];
+    public function testNonInteractiveSelectionUsesDefaultWithoutPrompting(): void
+    {
+        $this->input->setInteractive(false);
 
-$input->setInteractive(false);
-checkSelect($io->askSelect('Select?', $options, 7) === 7, 'Non-interactive mode should return the default key.');
-checkSelect($io->askSelect('Select?', $options) === null, 'Non-interactive mode should not guess a key.');
-checkSelect($output->fetch() === '', 'Non-interactive mode should not display a prompt.');
-
-foreach ([[], $options] as $invalidOptions) {
-    try {
-        $io->askSelect('Select?', $invalidOptions, 'missing');
-
-        throw new RuntimeException('Invalid selections should be rejected.');
-    } catch (InvalidArgumentException) {
+        self::assertSame(7, $this->io->askSelect('Select?', self::OPTIONS, 7));
+        self::assertNull($this->io->askSelect('Select?', self::OPTIONS));
+        self::assertSame('', $this->output->fetch());
     }
-}
 
-$input->setInteractive(true);
-foreach (
-    [
-        ["9\n2\n", $options, null, 7],
-        ["\n", $options, 'local', 'local'],
-        ["2\n", ['First', 'Second'], 0, 1],
-    ] as [$answer, $choices, $default, $expected]
-) {
-    $stream = fopen('php://memory', 'r+');
+    public static function invalidOptions(): iterable
+    {
+        yield 'empty choices' => [[]];
+        yield 'unknown default' => [self::OPTIONS];
+    }
 
-    try {
-        fwrite($stream, $answer);
-        rewind($stream);
-        $input->setStream($stream);
+    #[DataProvider('invalidOptions')]
+    public function testInvalidOptionsAreRejected(array $options): void
+    {
+        $this->input->setInteractive(false);
+        $this->expectException(InvalidArgumentException::class);
+        $this->io->askSelect('Select?', $options, 'missing');
+    }
 
-        checkSelect(
-            $io->askSelect('Select?', $choices, $default) === $expected,
-            'The numbered menu should return the original key, not the label.'
-        );
-        $display = $output->fetch();
-        checkSelect(str_contains($display, 'Select?'), 'The numbered menu should display the prompt.');
+    public static function numberedSelections(): iterable
+    {
+        yield 'retry invalid index' => ["9\n2\n", self::OPTIONS, null, 7, true];
+        yield 'accept default' => ["\n", self::OPTIONS, 'local', 'local', false];
+        yield 'indexed list' => ["2\n", ['First', 'Second'], 0, 1, false];
+    }
 
-        if ($answer === "9\n2\n") {
-            checkSelect(
-                str_contains($display, 'Enter one of the displayed option numbers.'),
-                'The numbered menu should reject an out-of-range answer.'
-            );
+    #[DataProvider('numberedSelections')]
+    public function testNumberedMenuReturnsOriginalKey(
+        string $answer,
+        array $choices,
+        string|int|null $default,
+        string|int $expected,
+        bool $retries,
+    ): void {
+        $this->input->setInteractive(true);
+        $stream = fopen('php://memory', 'r+');
+
+        try {
+            fwrite($stream, $answer);
+            rewind($stream);
+            $this->input->setStream($stream);
+
+            self::assertSame($expected, $this->io->askSelect('Select?', $choices, $default));
+            $display = $this->output->fetch();
+            self::assertStringContainsString('Select?', $display);
+
+            if ($retries) {
+                self::assertStringContainsString('Enter one of the displayed option numbers.', $display);
+            }
+        } finally {
+            fclose($stream);
         }
-    } finally {
-        fclose($stream);
     }
 }
-
-echo "IOSelectTest passed.\n";

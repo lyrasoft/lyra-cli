@@ -23,6 +23,9 @@ description: 共用的 Test 技能，可以從這裡入口尋找測試相關的�
 
 本 Skill 主要提供不同技術棧的常用測試指令，個別專案如果有專屬的測試指令與流程，請優先參考專案內的 instructions。
 
+Lyra CLI 使用 PHPUnit 11 執行 CLI 回歸測試。請依 `../../instructions/test.instructions.md` 使用 `composer test`
+或 `composer test -- --filter AgentsInstallCommandTest`；不套用 host app、資料庫或瀏覽器測試流程。
+
 ## 測試相關知識與規範
 
 - 所有測試工作共同的知識 `references/test-common.md`

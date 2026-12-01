@@ -1,0 +1,21 @@
+name: CLI Tests
+
+on: [ push, pull_request ]
+
+jobs:
+    test:
+        strategy:
+            fail-fast: false
+            matrix:
+                os: [ ubuntu-latest, windows-latest ]
+        runs-on: ${{ matrix.os }}
+        steps:
+            - uses: actions/checkout@v4
+            - uses: shivammathur/setup-php@v2
+              with:
+                  php-version: '8.2'
+                  extensions: dom, mbstring, simplexml, xml, xmlwriter
+                  coverage: none
+                  tools: composer:v2
+            - run: composer install --prefer-dist --no-interaction --no-progress
+            - run: composer test

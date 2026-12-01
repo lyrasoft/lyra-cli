@@ -82,6 +82,7 @@ $claude = $app->retrieve(ChatModelInterface::class, tag: 'claude');
 ## 注意
 
 - 類別若無法取得容器，請勿建立全域變數，應詢問如何傳入依賴。
+- Lyra CLI 修改 provider 或 service binding 後，執行 `php lyra list` 與受影響的 PHPUnit 測試。
 
 ## 參考連結
 

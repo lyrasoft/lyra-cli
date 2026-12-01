@@ -35,7 +35,8 @@
     },
     "require-dev": {
         "friendsofphp/php-cs-fixer": "^3.0",
-        "roave/security-advisories": "dev-master"
+        "roave/security-advisories": "dev-master",
+        "phpunit/phpunit": "^11.5"
     },
     "autoload": {
         "psr-4": {
@@ -55,6 +56,7 @@
         }
     },
     "scripts": {
+        "test": "phpunit",
         "cs-check": "@php bin/cs-fixer.php check --diff",
         "cs-fix": "@php bin/cs-fixer.php fix",
         "prepare-hooks": "git config core.hooksPath .githooks",

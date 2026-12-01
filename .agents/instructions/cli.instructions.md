@@ -15,4 +15,4 @@
 
 - `php lyra list`
 - `php lyra help <changed-command>`
-- 變更 command 後執行 `php tests/<related-test>.php` 或 repository 現有測試命令。
+- 變更 command 後執行 `composer test -- --filter <RelatedTest>` 或 `composer test`。

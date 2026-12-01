@@ -7,6 +7,12 @@ applyTo: "**/{test,Test,tests,Tests}/**/*.php"
 新增、更新與執行測試的完整流程（包含本機 PHPUnit 範圍設定與使用 coverage），請見 [test 技能](../SKILL.md)。
 `@codeCoverageIgnore` 的規則請見 [coverage 指令](coverages.md)。
 
+## Lyra CLI 回歸測試
+
+- 使用 PHPUnit 11 `TestCase` 與原生 assertions；驗證輸出、結束碼、外部服務失敗與檔案副作用。
+- 使用隔離的暫存目錄、HTTP mock 與 process stub；不連線真實 GitHub、不使用真實 token、不寫入使用者家目錄。
+- 各案例應可獨立執行，並清理建立的檔案與修改的環境變數。
+
 ## 測試方法優先使用 `#[Test]`
 
 優先使用 `#[Test]` attribute（`PHPUnit\Framework\Attributes\Test`），而非 `test` 方法名稱前綴，並以描述性名稱說明被測行為。

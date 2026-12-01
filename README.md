@@ -194,6 +194,19 @@ SSH Key 產生之後，會問你 GitHub 的登入帳密，輸入後便可自動�
 
 lyra-cli 的目錄在 `{COMPOSER_HOME}/vendor/lyrasoft/cli` 內。
 
+### 執行測試
+
+在 repository 根目錄使用 PHP 8.2 以上與 Composer，安裝開發依賴後即可執行：
+
+```shell
+composer install
+composer test
+```
+
+`composer test` 會依 `phpunit.xml.dist` 執行 `tests/` 下的 PHPUnit 測試。
+可用 `composer test -- --filter CliSmokeTest` 篩選測試類別或方法。測試使用暫存目錄及 HTTP／process 替身，
+不需要 GitHub 帳號、token、`gh` 或 PhpStorm。GitHub Actions 會在 Linux 與 Windows 執行同一套測試。
+
 ### Command 的編寫方式
 
 最上層 Command 請寫好 class 之後，註冊在 `/lyra` 檔案內。

@@ -14,6 +14,7 @@ namespace Lyrasoft\Cli\Command;
 use GuzzleHttp\Client;
 use GuzzleHttp\Exception\GuzzleException;
 use JsonException;
+use Lyrasoft\Cli\Download\BlobDownloaderInterface;
 use Lyrasoft\Cli\Download\GhBlobDownloader;
 use Lyrasoft\Cli\Download\HttpBlobDownloader;
 use Psr\Http\Message\ResponseInterface;
@@ -404,7 +405,7 @@ class AgentsInstallCommand implements CommandInterface
         };
 
         if ($ghTargets !== []) {
-            new GhBlobDownloader($io, $gh)->download(
+            $this->createGhBlobDownloader($io, $gh)->download(
                 $ghTargets,
                 function (string $path, ?string $content) use ($save, $downloads, &$httpDownloads): void {
                     if (!$save($path, $content)) {
@@ -437,6 +438,11 @@ class AgentsInstallCommand implements CommandInterface
         }
 
         return [$written, $skipped];
+    }
+
+    protected function createGhBlobDownloader(IOInterface $io, string $gh): BlobDownloaderInterface
+    {
+        return new GhBlobDownloader($io, $gh);
     }
 
     protected function isRateLimited(ResponseInterface $response): bool

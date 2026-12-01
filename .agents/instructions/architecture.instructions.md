@@ -12,7 +12,7 @@
 - `windwalker/console/`：本專案維護的 Windwalker Console 相容層與 input/output helper。
 - `etc/commands.php`：自訂 command name 與 command class 的註冊表。
 - `bin/`：開發與 release 輔助腳本。
-- `tests/`：可直接由 PHP 執行的整合／回歸測試；目前不假設完整 host app。
+- `tests/`：由 PHPUnit 執行的整合／回歸測試；不假設完整 host app。
 - `resources/installer/`：安裝器資源。
 - `.agents/`：本專案自己的 agent instructions、skills、prompts；內容必須以 CLI 開發為中心。
 
