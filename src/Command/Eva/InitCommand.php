@@ -1,0 +1,385 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Lyrasoft\Cli\Command\Eva;
+
+use Lyrasoft\Cli\Application;
+use Symfony\Component\Console\Command\Command;
+use Symfony\Component\Console\Input\InputArgument;
+use Symfony\Component\Console\Input\InputOption;
+use Symfony\Component\Process\Process;
+use Windwalker\Console\CommandInterface;
+use Windwalker\Console\CommandWrapper;
+use Windwalker\Console\IOInterface;
+
+/**
+ * Create a Windwalker Eva/Earth project and publish it to GitHub.
+ *
+ * @see https://lyrasoft.atlassian.net/wiki/spaces/MEG/pages/494764033/SOP+GitHub+Windwalker+Earth+Eva
+ */
+#[CommandWrapper(description: 'Create an Eva/Earth project, push it to GitHub and set up the repository.')]
+class InitCommand implements CommandInterface
+{
+    private const TEMPLATES = ['eva' => 'lyrasoft/eva (default)', 'earth' => 'lyrasoft/earth'];
+
+    private const DB_DRIVERS = [
+        'pdo_mysql',
+        'mysqli',
+        'pdo_pgsql',
+        'pgsql',
+        'pdo_sqlsrv',
+        'sqlsrv',
+        'pdo_sqlite',
+    ];
+
+    private const README_REPO = 'lyrasoft/development-tools';
+
+    private const README_PATH = 'Windwalker-Project/README.md';
+
+    private const DEFAULT_BRANCH = 'staging';
+
+    private const TEAM_SLUG = 'engineer';
+
+    public function __construct(private readonly Application $app) {}
+
+    public function configure(Command $command): void
+    {
+        $command->addArgument('project', InputArgument::OPTIONAL, 'Project (and repository) name.');
+        $command->addOption('template', 't', InputOption::VALUE_REQUIRED, 'eva or earth.');
+        $command->addOption('org', null, InputOption::VALUE_REQUIRED, 'GitHub organization.', 'lyrasoft');
+        $command->addOption('title', null, InputOption::VALUE_REQUIRED, 'Website name used in the checklist issue.');
+        $command->addOption('salt', null, InputOption::VALUE_REQUIRED, 'Salt to generate secret.', '');
+        $command->addOption('no-db', null, InputOption::VALUE_NONE, 'Do not use database.');
+        $command->addOption('db-driver', null, InputOption::VALUE_REQUIRED, 'Database driver.');
+        $command->addOption('db-host', null, InputOption::VALUE_REQUIRED, 'Database host.');
+        $command->addOption('db-name', null, InputOption::VALUE_REQUIRED, 'Database name.');
+        $command->addOption('db-user', null, InputOption::VALUE_REQUIRED, 'Database user.');
+        $command->addOption('db-password', null, InputOption::VALUE_REQUIRED, 'Database password.');
+        $command->addOption('no-preparedev', null, InputOption::VALUE_NONE, 'Skip `preparedev` after install.');
+        $command->addOption('public', null, InputOption::VALUE_NONE, 'Create a public repository (default private).');
+        $command->addOption('skip-github', null, InputOption::VALUE_NONE, 'Only create the local project and commit.');
+        $command->addOption('dir', null, InputOption::VALUE_REQUIRED, 'Parent directory (default: cwd).');
+    }
+
+    public function execute(IOInterface $io): int
+    {
+        $project = $this->askValue($io, 'project', 'Project name (e.g. daidai): ');
+        $template = $this->askChoice($io, 'template', 'Project template?', self::TEMPLATES, 'eva');
+        $org = (string) $io->getOption('org');
+        $skipGithub = (bool) $io->getOption('skip-github');
+
+        if ($project === null || !preg_match('/^[A-Za-z0-9][A-Za-z0-9._-]*$/', $project)) {
+            $io->errorStyle()->error('A valid project name is required.');
+
+            return 1;
+        }
+
+        if ($template === null) {
+            $io->errorStyle()->error('Template must be eva or earth.');
+
+            return 1;
+        }
+
+        $parent = (string) ($io->getOption('dir') ?: getcwd());
+        $root = $parent . DIRECTORY_SEPARATOR . $project;
+
+        if (file_exists($root)) {
+            $io->errorStyle()->error("Directory already exists: $root");
+
+            return 1;
+        }
+
+        $answers = $this->collectInstallerAnswers($io, $project);
+
+        if ($answers === null) {
+            return 1;
+        }
+
+        $title = (string) $this->askValue($io, 'title', 'Website name (for checklist issue): ', $project);
+        $private = !$io->getOption('public');
+
+        if (!$skipGithub && $this->run(['gh', 'auth', 'status'], null, $io) !== 0) {
+            $io->errorStyle()->error('GitHub CLI is not authenticated. Run `gh auth login` first.');
+
+            return 1;
+        }
+
+        // 1. Create project
+        $io->writeln("<info>[1/9] composer create-project lyrasoft/$template $project</info>");
+        $process = $this->app->createProcess(['composer', 'create-project', "lyrasoft/$template", $project]);
+        $process->setWorkingDirectory($parent);
+        $process->setInput($answers);
+        // Keep Composer interactive although answers are piped through stdin.
+        $process->setEnv(array_merge($process->getEnv(), ['SHELL_INTERACTIVE' => '1']));
+
+        if ($this->exec($process, $io) !== 0 || !is_dir($root)) {
+            $io->errorStyle()->error('composer create-project failed.');
+
+            return 1;
+        }
+
+        // 2. README
+        $io->writeln('<info>[2/9] Replace README.md</info>');
+        $this->replaceReadme($root, $io);
+
+        // 3. Timezone (earth only)
+        if ($template === 'earth') {
+            $io->writeln('<info>[3/9] Set timezone to Asia/Taipei</info>');
+            $this->setEarthTimezone($root, $io);
+        } else {
+            $io->writeln('[3/9] Eva already uses Asia/Taipei, skipped.');
+        }
+
+        // 4. .gitignore
+        $io->writeln('<info>[4/9] Track composer.lock / yarn.lock</info>');
+        $this->trackLockFiles($root);
+
+        // 5. Git
+        $io->writeln('<info>[5/9] git init & first commit</info>');
+        $git = [
+            ['git', 'init', '-b', self::DEFAULT_BRANCH],
+            ['git', 'add', '--all'],
+            ['git', 'commit', '-m', 'First commit'],
+        ];
+
+        foreach ($git as $cmd) {
+            if ($this->run($cmd, $root, $io) !== 0) {
+                $io->errorStyle()->error('Git command failed: ' . implode(' ', $cmd));
+
+                return 1;
+            }
+        }
+
+        if ($skipGithub) {
+            $io->style()->success("Project created at $root (GitHub steps skipped).");
+
+            return 0;
+        }
+
+        // 6. GitHub repo + push
+        $io->writeln('<info>[6/9] Create GitHub repository and push</info>');
+        $full = "$org/$project";
+        $create = [
+            'gh', 'repo', 'create', $full,
+            $private ? '--private' : '--public',
+            '--source', '.',
+            '--remote', 'origin',
+            '--push',
+        ];
+
+        if ($this->run($create, $root, $io) !== 0) {
+            $io->errorStyle()->error('Cannot create GitHub repository.');
+
+            return 1;
+        }
+
+        // 7. Default branch
+        $io->writeln('<info>[7/9] Set default branch to ' . self::DEFAULT_BRANCH . '</info>');
+        $this->run(['gh', 'repo', 'edit', $full, '--default-branch', self::DEFAULT_BRANCH], $root, $io);
+
+        // 8. Team permission
+        $io->writeln('<info>[8/9] Add team ' . $org . '/' . self::TEAM_SLUG . ' as admin</info>');
+        $this->run(
+            [
+                'gh', 'api', '-X', 'PUT',
+                sprintf('orgs/%s/teams/%s/repos/%s', $org, self::TEAM_SLUG, $full),
+                '-f', 'permission=admin',
+            ],
+            $root,
+            $io
+        );
+
+        // 9. Checklist issue
+        $io->writeln('<info>[9/9] Create and pin checklist issue</info>');
+        $this->createChecklistIssue($full, $title, $root, $io);
+
+        $io->style()->success("Project $full is ready: $root");
+        $io->newLine();
+        $io->writeln('Manual steps remaining:');
+        $io->writeln("  - Slack (#notice-github), run twice: /github subscribe $full reviews comments branches commits:all");
+        $io->writeln('  - FontAwesome Pro setup if needed');
+        $io->writeln('  - Portal setup: https://lyrasoft.atlassian.net/wiki/spaces/MEG/pages/142966792/SOP+Portal');
+
+        return 0;
+    }
+
+    /**
+     * Build the stdin answers for the Eva/Earth installer prompts, in prompt order.
+     */
+    private function collectInstallerAnswers(IOInterface $io, string $project): ?string
+    {
+        $lines = [(string) $io->getOption('salt')];
+
+        if ($io->getOption('no-db')) {
+            $lines[] = 'n';
+        } else {
+            $drivers = array_combine(self::DB_DRIVERS, self::DB_DRIVERS);
+            $driver = $this->askChoice($io, 'db-driver', 'Database driver?', $drivers, 'pdo_mysql');
+
+            if ($driver === null) {
+                $io->errorStyle()->error('Unknown database driver.');
+
+                return null;
+            }
+
+            $lines[] = 'y';
+            $lines[] = (string) (array_search($driver, self::DB_DRIVERS, true) + 1);
+            $lines[] = $this->askValue($io, 'db-host', 'Database host [127.0.0.1]: ', '127.0.0.1');
+            $lines[] = $this->askValue($io, 'db-name', "Database name [$project]: ", $project);
+            $lines[] = $this->askValue($io, 'db-user', 'Database user [root]: ', 'root');
+            $lines[] = $this->askValue($io, 'db-password', 'Database password: ', '', true);
+        }
+
+        $lines[] = $io->getOption('no-preparedev') ? 'n' : 'y';
+
+        return implode("\n", $lines) . "\n";
+    }
+
+    private function replaceReadme(string $root, IOInterface $io): void
+    {
+        $process = $this->app->createProcess([
+            'gh', 'api',
+            '-H', 'Accept: application/vnd.github.raw',
+            sprintf('repos/%s/contents/%s', self::README_REPO, self::README_PATH),
+        ]);
+        $process->run();
+
+        if (!$process->isSuccessful() || trim($process->getOutput()) === '') {
+            $io->writeln('<comment>Cannot download README template, please replace README.md manually.</comment>');
+
+            return;
+        }
+
+        file_put_contents($root . '/README.md', $process->getOutput());
+        $io->writeln('Remember to fill planning docs, cloud folders, repo name and notes in README.md.');
+    }
+
+    private function setEarthTimezone(string $root, IOInterface $io): void
+    {
+        $file = $root . '/etc/conf/app.php';
+        $code = is_file($file) ? file_get_contents($file) : false;
+
+        if ($code === false) {
+            $io->writeln('<comment>etc/conf/app.php not found, please set timezone manually.</comment>');
+
+            return;
+        }
+
+        $new = preg_replace('/([\'"]timezone[\'"]\s*=>\s*)([\'"])UTC\2/', '$1\'Asia/Taipei\'', $code, 1, $count);
+
+        if ($count === 0) {
+            $io->writeln('<comment>Timezone setting not found, please set Asia/Taipei manually.</comment>');
+
+            return;
+        }
+
+        file_put_contents($file, $new);
+    }
+
+    private function trackLockFiles(string $root): void
+    {
+        $file = $root . '/.gitignore';
+
+        if (!is_file($file)) {
+            return;
+        }
+
+        $lines = preg_split('/\R/', (string) file_get_contents($file));
+        $lines = array_filter(
+            $lines,
+            static fn(string $line) => !in_array(trim($line), ['composer.lock', 'yarn.lock'], true)
+        );
+
+        file_put_contents($file, implode("\n", $lines));
+    }
+
+    private function createChecklistIssue(string $full, string $title, string $root, IOInterface $io): void
+    {
+        $body = LYRA_ROOT . '/resources/eva-checklist.md';
+
+        if (!is_file($body)) {
+            $io->writeln('<comment>Checklist template missing, skip issue.</comment>');
+
+            return;
+        }
+
+        $process = $this->app->createProcess([
+            'gh', 'issue', 'create',
+            '--repo', $full,
+            '--title', "[$title] 網站開發工作進度與檢核表",
+            '--body-file', $body,
+        ]);
+        $process->setWorkingDirectory($root);
+
+        if ($this->exec($process, $io) !== 0) {
+            $io->writeln('<comment>Cannot create the checklist issue.</comment>');
+
+            return;
+        }
+
+        $url = trim($process->getOutput());
+
+        if ($url !== '') {
+            $this->run(['gh', 'issue', 'pin', $url, '--repo', $full], $root, $io);
+        }
+    }
+
+    private function askValue(
+        IOInterface $io,
+        string $option,
+        string $question,
+        ?string $default = null,
+        bool $hidden = false
+    ): ?string {
+        $value = $option === 'project' ? $io->getArgument('project') : $io->getOption($option);
+
+        if (is_string($value) && $value !== '') {
+            return $value;
+        }
+
+        if (!$io->isInteractive()) {
+            return $default;
+        }
+
+        $answer = $hidden
+            ? (string) $io->askAndHideAnswer($question)
+            : (string) $io->ask($question);
+
+        return $answer !== '' ? $answer : $default;
+    }
+
+    private function askChoice(
+        IOInterface $io,
+        string $option,
+        string $question,
+        array $choices,
+        string $default
+    ): ?string {
+        $value = $io->getOption($option);
+
+        if (!is_string($value) || $value === '') {
+            $value = $io->isInteractive() ? $io->askSelect($question, $choices, $default) : $default;
+        }
+
+        return isset($choices[$value]) ? $value : null;
+    }
+
+    private function run(array $command, ?string $cwd, IOInterface $io): int
+    {
+        $process = $this->app->createProcess($command);
+
+        if ($cwd !== null) {
+            $process->setWorkingDirectory($cwd);
+        }
+
+        return $this->exec($process, $io);
+    }
+
+    private function exec(Process $process, IOInterface $io): int
+    {
+        $process = $this->app->runProcess($process, null, $this->app->getProcessOutputCallback($io->getOutput()));
+
+        return $process->getExitCode() ?? 1;
+    }
+}

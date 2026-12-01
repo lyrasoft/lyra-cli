@@ -19,6 +19,9 @@ return [
     // Dev
     'dev:init' => \Lyrasoft\Cli\Command\Dev\DevInitCommand::class,
 
+    // Eva
+    'eva:init' => \Lyrasoft\Cli\Command\Eva\InitCommand::class,
+
     // Github
     'github:add-ssh' => \Lyrasoft\Cli\Command\Github\AddSshCommand::class,
     'github:deploy-key' => \Lyrasoft\Cli\Command\Github\DeployKeyCommand::class,
