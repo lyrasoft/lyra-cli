@@ -31,7 +31,8 @@
         "windwalker/filesystem": "^4.0",
         "windwalker/http": "^4.0",
         "windwalker/utilities": "^4.0",
-        "laravel/prompts": "^0.3.28"
+        "laravel/prompts": "^0.3.28",
+        "composer-runtime-api": "^2.0"
     },
     "require-dev": {
         "friendsofphp/php-cs-fixer": "^3.0",
