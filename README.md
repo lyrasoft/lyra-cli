@@ -132,27 +132,18 @@ lyra pr {number} -c
 lyra pr {number} -r=upstream
 ```
 
-### PHP Code Sniffer
+### PHP CS Fixer
 
-先切換到專案目錄(確定已經先用 phpstorm 開啟過這個目錄，有 .idea 資料夾)，第一次先執行：
-
-```bash
-lyra pstorm sniffer -p
-```
-
-就會自動設定好我們的 Sniffer 設定檔，並下載我們的 Code Style 規則。第二次之後可以省略 `-p` 直接啟用 phpstorm 的 sniffer 功能。
+先用 PhpStorm 開啟專案以建立 `.idea`，再從專案根目錄執行：
 
 ```bash
-lyra pstorm:sniffer
+lyra pstorm:cs-fixer
 ```
 
-如果未來我們的 Sniffer 規則有更動，只要再執行第一個指令或者再任何地方執行：
+指令會設定 PhpStorm 的 PHP CS Fixer Quality Tool 與外部格式化工具，並在專案的 inspection profile 啟用 PHP CS Fixer、停用原有的 PHP Code Sniffer 檢查。若專案未安裝 PHP CS Fixer，會透過 Composer 安裝；套件尚未宣告時，會加入 `require-dev`。
 
-```bash
-lyra sniffer:sync
-```
-
-就會自動刷新 Sniffer 規則
+已有的 `.php-cs-fixer.php` 或 `.php-cs-fixer.dist.php` 會原樣沿用。若兩者都沒有，會建立 `.php-cs-fixer.dist.php`，使用專案已安裝的 Windwalker 規則，否則使用 PSR-12。
+舊指令 `lyra pstorm:sniffer` 仍可執行同一套設定流程；不再需要 `-p`，也不再支援 `--ww3`。
 
 ## 註冊 GitHub SSH Key
 

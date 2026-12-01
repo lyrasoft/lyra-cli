@@ -24,5 +24,6 @@ return [
     // Pstorm
     'pstorm:pull-config' => \Lyrasoft\Cli\Command\Pstorm\PullConfigCommand::class,
     'pstorm:push-config' => \Lyrasoft\Cli\Command\Pstorm\PushConfigCommand::class,
+    'pstorm:cs-fixer' => \Lyrasoft\Cli\Command\Pstorm\CsFixerCommand::class,
     'pstorm:sniffer' => \Lyrasoft\Cli\Command\Pstorm\SnifferCommand::class,
 ];

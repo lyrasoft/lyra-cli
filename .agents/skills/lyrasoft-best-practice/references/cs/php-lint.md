@@ -19,4 +19,4 @@ composer cs-check -- --path-mode=intersection src/SomeClass.php
 ```
 
 `.php-cs-fixer.dist.php` 載入 repository 內的 `.php-cs-fixer.rules.php`，規則複製自
-Windwalker Core。PHP_CodeSniffer 仍由 `lyra pstorm:sniffer` 用於 PhpStorm 設定。
+Windwalker Core。使用 `lyra pstorm:cs-fixer` 設定 PhpStorm 的 PHP CS Fixer 檢查。

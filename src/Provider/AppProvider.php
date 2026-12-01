@@ -14,6 +14,7 @@ namespace Lyrasoft\Cli\Provider;
 use Lyrasoft\Cli\Application;
 use Lyrasoft\Cli\Services\EnvService;
 use Lyrasoft\Cli\Services\GithubService;
+use Lyrasoft\Cli\Services\PstormCsFixerService;
 use Lyrasoft\Cli\Services\PstormService;
 use Lyrasoft\Cli\Services\SshService;
 use Windwalker\Attributes\AttributeType;
@@ -49,6 +50,7 @@ class AppProvider implements ServiceProviderInterface
         $container->prepareSharedObject(EnvService::class);
         $container->prepareSharedObject(SshService::class);
         $container->prepareSharedObject(GithubService::class);
+        $container->prepareSharedObject(PstormCsFixerService::class);
         $container->prepareSharedObject(PstormService::class);
 
         // Attributes

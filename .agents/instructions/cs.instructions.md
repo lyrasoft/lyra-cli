@@ -23,7 +23,6 @@ composer cs-fix -- --path-mode=intersection src/SomeClass.php
 ```
 
 `composer prepare-hooks` 可選擇啟用 staged PHP 檔案的 pre-commit 整理；
-如需停用，執行 `composer remove-hooks`。PHP_CodeSniffer 仍供 `lyra pstorm:sniffer`
-設定 PhpStorm 使用，不是本 repository 的主要檢查工具。
+如需停用，執行 `composer remove-hooks`。使用 `lyra pstorm:cs-fixer` 設定 PhpStorm 的 PHP CS Fixer 檢查。
 
 詳細使用方式請見 `../skills/lyrasoft-best-practice/references/cs/php-lint.md`。
