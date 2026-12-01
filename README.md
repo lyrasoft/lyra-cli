@@ -58,6 +58,23 @@ lyra autocomplete
 
 ## 常用功能說明
 
+### 安裝 Agents Instructions 與 Skills
+
+在專案目錄執行以下指令，會從 `lyrasoft/skills` 安裝繁體中文 instructions 與 skills 到 `.agents`，並建立 GitHub Copilot instructions 連結：
+
+```bash
+lyra agents:install
+```
+
+可指定 repo、分支、語言、安裝路徑或只安裝 skills：
+
+```bash
+lyra agents:install owner/repo --ref staging --lang zh-TW --target .agents
+lyra agents:install --skills
+lyra agents:install --path instructions
+lyra agents:install --force
+```
+
 ### 更新 PhpStorm 設定檔
 
 我們的常用設定檔有三組，分別是 CodeStyle, FileTemplate 與 LiveTemplate
