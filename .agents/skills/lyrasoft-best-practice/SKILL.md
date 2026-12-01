@@ -19,7 +19,7 @@ description: Lyra CLI 的 PHP、service、lint 與 review 最佳實踐。
 - 程式碼規範（`references/cs/`）：
   - PHP 程式碼風格：`references/cs/php-cs.md`
 - Lint 工具與使用方式（`references/cs/`）：
-  - PHP Lint 與 PHP_CodeSniffer 使用方式：`references/cs/php-lint.md`
+  - PHP-CS-Fixer 使用方式：`references/cs/php-lint.md`
 - 結構與命名（`references/organizing/`）：
   - PHP / Windwalker Service 組織方式：`references/organizing/php-service-organizing.md`
 - 審查（`references/review/`）：

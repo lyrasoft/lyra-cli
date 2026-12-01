@@ -7,7 +7,7 @@
 3. 資源生命週期：HTTP client、process、temporary files 與環境變數是否正確清理。
 4. 可測試性：外部 HTTP/process 是否可 mock，成功與失敗路徑是否有 regression test。
 5. 專案規範：PHP 型別、strict types、既有 `IOInterface`、service 與 process pattern。
-6. 風格：使用 `references/cs/php-cs.md` 與 repository 的 PHP_CodeSniffer 設定。
+6. 風格：使用 `references/cs/php-cs.md` 與 repository 的 PHP-CS-Fixer 設定。
 
 ## CLI 專屬檢查
 

@@ -1,0 +1,2 @@
+.githooks/pre-commit text eol=lf
+bin/cs-fixer.php text eol=lf

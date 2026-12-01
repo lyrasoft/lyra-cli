@@ -18,10 +18,18 @@
 
 ## 驗證
 
-依 `composer.json` 與 repository 設定執行 PHP_CodeSniffer：
+依 repository 設定使用 PHP-CS-Fixer 檢查或修正 PHP：
 
 ```shell
-vendor/bin/phpcs <changed-file.php>
+composer cs-check
+composer cs-fix
+```
+
+若只處理特定檔案：
+
+```shell
+composer cs-check -- --path-mode=intersection src/SomeClass.php
+composer cs-fix -- --path-mode=intersection src/SomeClass.php
 ```
 
 修正後重新執行 lint 並檢查 diff。

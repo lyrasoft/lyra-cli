@@ -1,11 +1,22 @@
-# PHP Lint
+# PHP-CS-Fixer
 
-本 repository 的 `composer.json` 直接依賴 PHP_CodeSniffer。修改 PHP 後，優先使用：
+本 repository 使用 PHP-CS-Fixer。修改 PHP 後，執行檢查：
 
 ```shell
-vendor/bin/phpcs
+composer cs-check
 ```
 
-若只檢查變更檔案，將檔案路徑傳給 `phpcs`。規則以 repository 現有設定與
-`lyra pstorm:sniffer` 安裝的 PStorm Sniffer 設定為準；不要為本 CLI 引入 PHP-CS-Fixer、
-前端 formatter 或 host app 專用的 lint 設定。
+修正格式則使用：
+
+```shell
+composer cs-fix
+```
+
+可透過 `--path-mode=intersection` 限定檔案，例如：
+
+```shell
+composer cs-check -- --path-mode=intersection src/SomeClass.php
+```
+
+`.php-cs-fixer.dist.php` 載入 repository 內的 `.php-cs-fixer.rules.php`，規則複製自
+Windwalker Core。PHP_CodeSniffer 仍由 `lyra pstorm:sniffer` 用於 PhpStorm 設定。

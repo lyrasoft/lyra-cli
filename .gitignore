@@ -3,6 +3,7 @@
 Thumbs.db
 /tmp/*
 !.gitkeep
+/.php-cs-fixer.cache
 
 # IDE
 .idea
