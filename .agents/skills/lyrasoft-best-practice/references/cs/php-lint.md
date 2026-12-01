@@ -1,22 +1,35 @@
-# PHP-CS-Fixer
+# PHP Lint (PHP-CS-Fixer)
 
-本 repository 使用 PHP-CS-Fixer。修改 PHP 後，執行檢查：
+## 前言
 
-```shell
+若是 Windwalker 專案，通常使用 `php-cs-fixer` 進行程式碼檢查與修正。
+
+一般來說專案會預裝 `friendsofphp/php-cs-fixer`，並在根目錄有 `.php-cs-fixer.dist.php` 設定檔案。Composer 也會遇先準備好指令：
+
+```json
+"cs-check": "bash bin/php-cs-fixer check --diff",
+"cs-fix": "bash bin/php-cs-fixer fix",
+```
+
+如果沒有這兩個指令，可以嘗試用 `vendor/bin/php-cs-fixer` 來執行。
+
+LYRASOFT 使用 PER Code Style，詳細請見 `./php-cs.md`
+
+## 執行方式
+
+```bash
+# 檢查程式碼
 composer cs-check
-```
 
-修正格式則使用：
+# OR
+php ./vendor/bin/php-cs-fixer check --diff
 
-```shell
+# -------
+
+# 修正程式碼
 composer cs-fix
+
+# OR
+php ./vendor/bin/php-cs-fixer fix
 ```
 
-可透過 `--path-mode=intersection` 限定檔案，例如：
-
-```shell
-composer cs-check -- --path-mode=intersection src/SomeClass.php
-```
-
-`.php-cs-fixer.dist.php` 載入 repository 內的 `.php-cs-fixer.rules.php`，規則複製自
-Windwalker Core。使用 `lyra pstorm:cs-fixer` 設定 PhpStorm 的 PHP CS Fixer 檢查。

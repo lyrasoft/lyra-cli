@@ -1,13 +1,13 @@
 ---
 name: lyrasoft-best-practice
-description: Lyra CLI 的 PHP、service、lint 與 review 最佳實踐。
+description: LYRASOFT 專案開發最佳實踐，涵蓋 Windwalker ORM、程式碼規範、樣式與審查的推薦寫法、Bad/OK/Good 範例與參考連結。
 ---
 
 # Skill: lyrasoft-best-practice
 
 ## 目的
 
-提供 Lyra CLI 開發時需要的 PHP style、service 組織、lint 與 review 規範。
+提供 LYRASOFT 專案共用的開發最佳實踐，讓撰寫或審查程式碼時能快速判斷推薦寫法，並連結到詳細文件。
 
 ## 使用時機
 
@@ -16,15 +16,33 @@ description: Lyra CLI 的 PHP、service、lint 與 review 最佳實踐。
 
 ## 範圍與指引
 
+- Windwalker ORM 最佳實踐（查詢分組、Entity 型別化、N+1 查詢、重複資料防護）：`references/windwalker/orm-best-practices.md`
 - 程式碼規範（`references/cs/`）：
+  - BEM 命名概念與規範：`references/cs/bem.md`
+  - CSS / SCSS 程式碼風格：`references/cs/css-cs.md`
+  - JS / TypeScript 程式碼風格：`references/cs/js-cs.md`
   - PHP 程式碼風格：`references/cs/php-cs.md`
+  - SQL 程式碼風格與 Query Builder：`references/cs/sql-cs.md`
+  - 品質指引 （Bad / OK / Good 範例）：`references/cs/code-quality.md`
 - Lint 工具與使用方式（`references/cs/`）：
-  - PHP-CS-Fixer 使用方式：`references/cs/php-lint.md`
+  - PHP Lint 與 `php-cs-fixer` 使用方式：`references/cs/php-lint.md`
+- 套件開發（`references/packages/`）：
+  - LYRASOFT Package 開發指引：`references/packages/lyrasoft-package-develoment.md`
+  - 套件 README 撰寫指引（含 `<!-- agent: -->` 指示語法與章節取捨）：`references/packages/lyrasoft-package-readme.md`
+  - 套件 README 範本：`assets/packages/README.md`
 - 結構與命名（`references/organizing/`）：
+  - CSS / SCSS 結構與組織方式：`references/organizing/css-scss-organizing.md`
   - PHP / Windwalker Service 組織方式：`references/organizing/php-service-organizing.md`
+  - 現代化 Vue 專案結構與語法規範：`references/organizing/vue-service-organizing.md`
+  - VueI18n 語系鍵名命名規則：`references/organizing/vuei18n-locale-key-naming.md`
+  - Windwalker 語系鍵命名規範：`references/organizing/windwalker-locale-key-naming.md`
+- 樣式（`references/styling/`）：
+  - Bootstrap SCSS 客製化與變數覆蓋：`references/styling/bootstrap-scss.md`
+  - Bootstrap Dark Mode 最佳實踐：`references/styling/bootstrap-dark-mode.md`
+  - Design System 切版標準規範：`references/styling/design-system.md`
 - 審查（`references/review/`）：
   - PHP 程式碼審查指引：`references/review/review-php.md`
-- 刻意不涵蓋：Windwalker ORM、MVC、Vue、CSS/SCSS、前端資產、資料庫與部署設定
+- 刻意不涵蓋：框架安裝、部署設定與單一專案的私有規則
 
 ## 預期行為
 

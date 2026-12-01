@@ -1,32 +1,27 @@
 ---
 name: windwalker
-description: Windwalker 元件技能，聚焦 Lyra CLI 使用的 DI、Console、Filesystem 與 Process。
+description: Windwalker 框架的技能，提供 Windwalker 專案開發相關的指令、文件與技能。
 ---
 
 # Skill: windwalker
 
 ## 目的
 
-當 agent 要修改 Lyra CLI 的 command、service、DI 或 process integration 時使用，
-讓 agent 遵循本 repository 的 CLI 邊界，而不是套用完整 Windwalker host app 流程。
+當 agent 要開始開發新功能時，此 skill 提供 Windwalker 專案開發相關的指令、文件與技能，讓 agent 可以快速上手並遵循專案慣例。
 
 ## 使用時機
 
-- 修改 CLI command、service、provider 或 Windwalker Console 相容層時。
-- 需要確認 DI、process、filesystem 或 console API 時。
-- 檢查本專案的 PHP 程式碼、文件或指令時。
+- 替專案開發新功能或修正程式碼時。
+- 檢查或審查專案的程式碼、文件或指令時。
 
 ## 範圍
 
-本專案是 Composer `tool`，使用 Symfony Console 作為 application shell，
-並以 Windwalker DI、Console、Environment、Filesystem、Event 與 Utilities 提供元件。
-核心程式位於 `src/`，內嵌 Console 相容層位於 `windwalker/console/`，command 註冊位於 `etc/commands.php`。
+通常用於專案採用 PHP / Windwalker 框架開發時，可能是全 Windwalker Full-stack 專案，也可能是 Windwalker 作為後端，另外建立前端 app 時。一般來說專案根目錄會是 Windwalker 專案，並且有 `www/`、`assets/`、`composer.json`、`.env` 等檔案與資料夾。
 
 ## 預期行為
 
-- 確認任務只涉及本專案實際使用的 Windwalker 元件。
-- 先查閱 `.agents/instructions/architecture.instructions.md` 與 `cli.instructions.md`。
-- 依需要載入 DI 或 debugging reference，不要預設載入 host app 文件。
+- 確認專案屬於 Windwalker 專案。
+- 查閱 instructions 中所有與 Windwalker 專案開發相關的指令與文件，並依照專案慣例執行。
 - 依照任務需求，使用本 skill 內的相關 references、文件與指令。
 
 ## 相關文件
@@ -36,11 +31,21 @@ description: Windwalker 元件技能，聚焦 Lyra CLI 使用的 DI、Console、
   - Chat API <POST https://docs-search.windwalker.io/chat/completions> - OpenAI Chat Completions API
   - Search MCP Tools: `windwalker-docs-search`
 - 核心知識 `references/knowledge/`
-  - CLI command 設計與 repository 入口：`../../instructions/cli.instructions.md`
+  - 可用的 CLI 指令與使用方式: `references/knowledge/commands.md`
   - DI 容器與服務註冊: `references/knowledge/di-injection.md`
-- Process、Filesystem 等元件依實際 source 與官方文件查閱。
+  - I18n 多國語言環境開發: `references/development-app/i18n.md`
+  - Unicorn JS 與 PHP 的協作流程: `references/knowledge/unicorn-js-script-pipeline.md`
+  - Vite／Fusion 建置與 AssetService 資產解析: `references/knowledge/frontend-and-assets.md`
+- 應用開發 `references/development-app/`
+  - 建立 MVC 模組的產生器指令與注意事項: `references/development-app/mvc-generation.md`
+  - Vue 元件、掛載與外掛設定: `references/development-app/vue-development.md`
 - 除錯
-  - CLI 除錯方法: `references/debug/debugging.md`
+  - 應用內建除錯工具與 MCP 工具: `references/debug/debugging.md`
+- 核心開發 `references/development-core/`
+  - Package 開發與編輯: `references/development-core/package-development.md`
+- 測試
+  - Windwalker 測試工作: `references/test/testing.md`
+
 ## 驗證
 
-- 重新查閱 CLI 與 architecture instructions，確認沒有引入 host app 的路徑、命令或依賴。
+- 重新查閱 instructions 與 references，確認 agent 已經使用了 Windwalker 專案開發相關的指令與文件。沒有漏掉或未遵循的部分。
