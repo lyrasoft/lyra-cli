@@ -78,7 +78,8 @@ class AgentsInstallCommand implements CommandInterface
             'token',
             null,
             InputOption::VALUE_REQUIRED,
-            'GitHub token for private repos or rate limits. Defaults to env GITHUB_TOKEN or the cached token.'
+            'GitHub token for private repos or rate limits. Defaults to env GITHUB_TOKEN or ~/.lyra/.github.token; '
+            . 'invalid tokens prompt for a replacement.'
         );
         $command->addOption(
             'no-link',
@@ -286,26 +287,39 @@ class AgentsInstallCommand implements CommandInterface
                 break;
             }
 
+            if ($treeResponse->getStatusCode() === 401) {
+                if ($attempt === 0 && $io->isInteractive()) {
+                    $io->errorStyle()->warning('GitHub token is invalid or expired.');
+                    $newToken = $this->askForToken($io);
+
+                    if ($newToken === null) {
+                        return null;
+                    }
+
+                    $cacheToken = true;
+                    $http = $this->createHttpClient($newToken);
+
+                    continue;
+                }
+
+                $io->errorStyle()->error('GitHub token is invalid or expired.');
+
+                return null;
+            }
+
             if ($this->isRateLimited($treeResponse)) {
                 $io->errorStyle()->warning('GitHub API rate limit reached.');
 
                 if ($attempt === 0 && $io->isInteractive()
                     && $io->askConfirmation('Provide a GitHub token and retry? [y/N] ', false)
                 ) {
-                    $question = new Question('GitHub token: ');
-                    $question->setHiddenFallback(false);
-                    $newToken = trim((string) $io->askAndHideAnswer($question));
+                    $newToken = $this->askForToken($io);
 
-                    if ($newToken === '') {
-                        $io->errorStyle()->error('No GitHub token was provided.');
-
+                    if ($newToken === null) {
                         return null;
                     }
 
-                    $cacheToken = $io->askConfirmation(
-                        'Cache this token in the CLI tmp directory for future runs? [y/N] ',
-                        false
-                    );
+                    $cacheToken = true;
                     $http = $this->createHttpClient($newToken);
 
                     continue;
@@ -333,7 +347,7 @@ class AgentsInstallCommand implements CommandInterface
 
         if ($cacheToken && $newToken !== null) {
             $this->cacheToken($newToken);
-            $io->writeln('<info>Cached</info> GitHub token in the CLI tmp directory.');
+            $io->writeln('<info>Cached</info> GitHub token in ~/.lyra/.github.token.');
         }
 
         $skipped = 0;
@@ -467,7 +481,41 @@ class AgentsInstallCommand implements CommandInterface
 
     protected function tokenCachePath(): string
     {
-        return LYRA_TMP . '/agents-github-token';
+        $home = null;
+
+        foreach ([
+            $_SERVER['HOME'] ?? null,
+            $_SERVER['USERPROFILE'] ?? null,
+            getenv('HOME'),
+            getenv('USERPROFILE'),
+        ] as $candidate) {
+            if (is_string($candidate) && $candidate !== '') {
+                $home = $candidate;
+
+                break;
+            }
+        }
+
+        if ($home === null) {
+            throw new RuntimeException('Cannot determine the user home directory for the GitHub token cache.');
+        }
+
+        return rtrim($home, '/\\') . DIRECTORY_SEPARATOR . '.lyra' . DIRECTORY_SEPARATOR . '.github.token';
+    }
+
+    protected function askForToken(IOInterface $io): ?string
+    {
+        $question = new Question('GitHub token: ');
+        $question->setHiddenFallback(false);
+        $token = trim((string) $io->askAndHideAnswer($question));
+
+        if ($token === '') {
+            $io->errorStyle()->error('No GitHub token was provided.');
+
+            return null;
+        }
+
+        return $token;
     }
 
     protected function readCachedToken(): ?string
