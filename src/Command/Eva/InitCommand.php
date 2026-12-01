@@ -50,15 +50,14 @@ class InitCommand implements CommandInterface
         $command->addArgument('project', InputArgument::OPTIONAL, 'Project (and repository) name.');
         $command->addOption('template', 't', InputOption::VALUE_REQUIRED, 'eva or earth.');
         $command->addOption('org', null, InputOption::VALUE_REQUIRED, 'GitHub organization.', 'lyrasoft');
-        $command->addOption('title', null, InputOption::VALUE_REQUIRED, 'Website name used in the checklist issue.');
-        $command->addOption('salt', null, InputOption::VALUE_REQUIRED, 'Salt to generate secret.', '');
+        $command->addOption('title', null, InputOption::VALUE_REQUIRED, 'Website name (App Name and checklist issue).');
+        $command->addOption('salt', null, InputOption::VALUE_REQUIRED, 'Custom secret (empty to auto generate).', '');
         $command->addOption('no-db', null, InputOption::VALUE_NONE, 'Do not use database.');
         $command->addOption('db-driver', null, InputOption::VALUE_REQUIRED, 'Database driver.');
         $command->addOption('db-host', null, InputOption::VALUE_REQUIRED, 'Database host.');
         $command->addOption('db-name', null, InputOption::VALUE_REQUIRED, 'Database name.');
         $command->addOption('db-user', null, InputOption::VALUE_REQUIRED, 'Database user.');
         $command->addOption('db-password', null, InputOption::VALUE_REQUIRED, 'Database password.');
-        $command->addOption('no-preparedev', null, InputOption::VALUE_NONE, 'Skip `preparedev` after install.');
         $command->addOption('public', null, InputOption::VALUE_NONE, 'Create a public repository (default private).');
         $command->addOption('skip-github', null, InputOption::VALUE_NONE, 'Only create the local project and commit.');
         $command->addOption(
@@ -98,13 +97,13 @@ class InitCommand implements CommandInterface
             return 1;
         }
 
-        $answers = $this->collectInstallerAnswers($io, $project);
+        $title = (string) $this->askValue($io, 'title', 'Website name (App Name and checklist issue): ', $project);
+        $answers = $this->collectInstallerAnswers($io, $project, $title);
 
         if ($answers === null) {
             return 1;
         }
 
-        $title = (string) $this->askValue($io, 'title', 'Website name (for checklist issue): ', $project);
         $private = !$io->getOption('public');
 
         if (!$skipGithub && !$this->ensureGithubAuth($io)) {
@@ -213,9 +212,10 @@ class InitCommand implements CommandInterface
     /**
      * Build the stdin answers for the Eva/Earth installer prompts, in prompt order.
      */
-    private function collectInstallerAnswers(IOInterface $io, string $project): ?string
+    private function collectInstallerAnswers(IOInterface $io, string $project, string $appName): ?string
     {
-        $lines = [(string) $io->getOption('salt')];
+        // Prompt order of StarterInstaller::rootInstall: App Name, secret, database, then the npmrc token.
+        $lines = [$appName, (string) $io->getOption('salt')];
 
         if ($io->getOption('no-db')) {
             $lines[] = 'n';
@@ -231,13 +231,13 @@ class InitCommand implements CommandInterface
 
             $lines[] = 'y';
             $lines[] = (string) (array_search($driver, self::DB_DRIVERS, true) + 1);
-            $lines[] = $this->askValue($io, 'db-host', 'Database host [127.0.0.1]: ', '127.0.0.1');
+            $lines[] = $this->askValue($io, 'db-host', 'Database host [localhost]: ', 'localhost');
             $lines[] = $this->askValue($io, 'db-name', "Database name [$project]: ", $project);
             $lines[] = $this->askValue($io, 'db-user', 'Database user [root]: ', 'root');
             $lines[] = $this->askValue($io, 'db-password', 'Database password: ', '', true);
         }
 
-        $lines[] = $io->getOption('no-preparedev') ? 'n' : 'y';
+        $lines[] = '';
 
         return implode("\n", $lines) . "\n";
     }
@@ -313,7 +313,7 @@ class InitCommand implements CommandInterface
         $process = $this->newProcess([
             'gh', 'issue', 'create',
             '--repo', $full,
-            '--title', "[$title] 蝬脩??撌乩??脣漲?炎?貉”",
+            '--title', "[$title] 網站開發工作進度與檢核表",
             '--body-file', $body,
         ]);
         $process->setWorkingDirectory($root);
