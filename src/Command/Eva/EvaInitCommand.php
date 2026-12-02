@@ -416,15 +416,30 @@ class EvaInitCommand implements CommandInterface
         file_put_contents($file, implode("\n", $lines));
     }
 
+    private const CHECKLIST_SOURCE = 'repos/lyrasoft/development-tools/contents/Windwalker-Project/project-checklist.md';
+
     private function createChecklistIssue(string $full, string $title, string $root, IOInterface $io): void
     {
-        $body = LYRA_ROOT . '/resources/eva-checklist.md';
+        $fetch = $this->newProcess([
+            'gh', 'api', '-H', 'Accept: application/vnd.github.raw', self::CHECKLIST_SOURCE,
+        ]);
+        $fetch->run();
+        $content = $fetch->isSuccessful() ? $fetch->getOutput() : '';
 
-        if (!is_file($body)) {
+        if (trim($content) === '') {
+            $io->writeln('<comment>Cannot fetch the remote checklist, using the bundled template.</comment>');
+            $local = LYRA_ROOT . '/resources/eva-checklist.md';
+            $content = is_file($local) ? (string) file_get_contents($local) : '';
+        }
+
+        if (trim($content) === '') {
             $io->writeln('<comment>Checklist template missing, skip issue.</comment>');
 
             return;
         }
+
+        $body = sys_get_temp_dir() . '/eva-checklist-' . uniqid() . '.md';
+        file_put_contents($body, $content);
 
         $process = $this->newProcess([
             'gh', 'issue', 'create',
@@ -434,7 +449,10 @@ class EvaInitCommand implements CommandInterface
         ]);
         $process->setWorkingDirectory($root);
 
-        if ($this->exec($process, $io) !== 0) {
+        $code = $this->exec($process, $io);
+        @unlink($body);
+
+        if ($code !== 0) {
             $io->writeln('<comment>Cannot create the checklist issue.</comment>');
 
             return;
@@ -499,6 +517,8 @@ class EvaInitCommand implements CommandInterface
         $io->writeln('<info>Waiting for PhpStorm to open the project...</info>');
 
         for ($waited = 0; $waited < $timeout; $waited += 2) {
+            $io->writeln("<info>Waiting for .idea directory to appear ($waited/$timeout seconds)...</info>");
+            $io->writeln(is_dir($marker) ? '<info>.idea directory found.</info>' : '<comment>.idea directory not found yet.</comment>');
             if (is_dir($marker)) {
                 // Give the IDE time to finish indexing basics before dev:init
                 sleep(3);
