@@ -47,6 +47,32 @@ class EvaInitCommand implements CommandInterface
 
     private bool $devInitDone = false;
 
+    private int $questionTotal = 16;
+
+    private int $questionStep = 0;
+
+    private function skipQuestions(int $count): void
+    {
+        $this->questionTotal -= $count;
+    }
+
+    private function showProgress(IOInterface $io): void
+    {
+        $total = max($this->questionTotal, 1);
+        $step = min(++$this->questionStep, $total);
+        $width = 20;
+        $filled = (int) round($width * $step / $total);
+
+        $io->writeln(sprintf(
+            '<comment>[%s%s] %d%% (%d/%d)</comment>',
+            str_repeat('█', $filled),
+            str_repeat('░', $width - $filled),
+            (int) round(100 * $step / $total),
+            $step,
+            $total
+        ));
+    }
+
     public function __construct(private readonly Application $app) {}
 
     public function configure(Command $command): void
@@ -128,6 +154,10 @@ class EvaInitCommand implements CommandInterface
         $skipGithub = !$createGithub;
         $repoName = $project;
 
+        if ($skipGithub) {
+            $this->skipQuestions(2);
+        }
+
         if (!$skipGithub) {
             $repoName = (string) $this->askValue($io, 'repo', "GitHub repository name ($org/...) [$project]: ", $project);
 
@@ -177,6 +207,10 @@ class EvaInitCommand implements CommandInterface
         // Ask everything up front, then run unattended
         $runDevInit = $this->askYesNo($io, 'phpstorm', 'Open the project in PhpStorm and run `dev:init` (cs-fixer, git hook, agents, MCP)?', true);
         $devLang = 'zh-TW';
+
+        if (!$runDevInit) {
+            $this->skipQuestions(1);
+        }
 
         if ($runDevInit) {
             $devLang = (string) $this->askChoice(
@@ -370,6 +404,7 @@ class EvaInitCommand implements CommandInterface
         }
 
         if (!$useDb) {
+            $this->skipQuestions(6);
             $env['STARTER_USE_DATABASE'] = 'false';
 
             return $env;
@@ -507,6 +542,8 @@ class EvaInitCommand implements CommandInterface
         $value = $option === 'project' ? $io->getArgument('project') : $io->getOption($option);
 
         if (is_string($value) && $value !== '') {
+            $this->questionStep++;
+
             return $value;
         }
 
@@ -514,6 +551,7 @@ class EvaInitCommand implements CommandInterface
             return $default;
         }
 
+        $this->showProgress($io);
         $answer = $hidden
             ? (string) $io->askAndHideAnswer($question)
             : (string) $io->ask($question);
@@ -692,6 +730,8 @@ class EvaInitCommand implements CommandInterface
         $value = $io->getOption($option);
 
         if ($value !== null) {
+            $this->questionStep++;
+
             return (bool) $value;
         }
 
@@ -699,6 +739,7 @@ class EvaInitCommand implements CommandInterface
             return $default;
         }
 
+        $this->showProgress($io);
         $answer = strtolower(trim((string) $io->ask($question . ($default ? ' [Y/n]: ' : ' [y/N]: '))));
 
         return $answer === '' ? $default : in_array($answer, ['y', 'yes'], true);
@@ -722,7 +763,14 @@ class EvaInitCommand implements CommandInterface
         $value = $io->getOption($option);
 
         if (!is_string($value) || $value === '') {
-            $value = $io->isInteractive() ? $io->askSelect($question, $choices, $default) : $default;
+            if ($io->isInteractive()) {
+                $this->showProgress($io);
+                $value = $io->askSelect($question, $choices, $default);
+            } else {
+                $value = $default;
+            }
+        } else {
+            $this->questionStep++;
         }
 
         return isset($choices[$value]) ? $value : null;
