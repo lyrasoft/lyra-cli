@@ -150,26 +150,6 @@ class EvaInitCommand implements CommandInterface
             return 1;
         }
 
-        if ($runMig) {
-            $io->writeln('<info>[1/9] php windwalker mig:go -fs</info>');
-
-            if ($this->run(['php', 'windwalker', 'mig:go', '-fs'], $root, $io) !== 0) {
-                $io->errorStyle()->error('mig:go failed.');
-
-                return 1;
-            }
-        }
-
-        if ($runPrepare) {
-            $io->writeln('<info>[1/9] php windwalker prepare</info>');
-
-            if ($this->run(['php', 'windwalker', 'prepare'], $root, $io) !== 0) {
-                $io->errorStyle()->error('windwalker prepare failed.');
-
-                return 1;
-            }
-        }
-
         // 2. README
         $io->writeln('<info>[2/9] Replace README.md</info>');
         $this->replaceReadme($root, $io);
