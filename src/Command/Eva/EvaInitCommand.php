@@ -60,6 +60,8 @@ class EvaInitCommand implements CommandInterface
         $command->addOption('db-user', null, InputOption::VALUE_REQUIRED, 'Database user.');
         $command->addOption('db-password', null, InputOption::VALUE_REQUIRED, 'Database password.');
         $command->addOption('fa-token', null, InputOption::VALUE_REQUIRED, 'FontAwesome Pro token (EARTH_FA_TOKEN).');
+        $command->addOption('dev-init', null, InputOption::VALUE_NONE, 'Run dev:init before the first commit (skip the prompt).');
+        $command->addOption('no-dev-init', null, InputOption::VALUE_NONE, 'Do not run dev:init.');
         $command->addOption('mig', null, InputOption::VALUE_NONE, 'Run `mig:go -fs` after install (skip the prompt).');
         $command->addOption('prepare', null, InputOption::VALUE_NONE, 'Run `windwalker prepare` after install (skip the prompt).');
         $command->addOption('public', null, InputOption::VALUE_NONE, 'Create a public repository (default private).');
@@ -124,6 +126,8 @@ class EvaInitCommand implements CommandInterface
         $useDb = ($installerEnv['STARTER_USE_DATABASE'] ?? 'true') === 'true';
 
         // Ask everything up front, then run unattended
+        $runDevInit = !$io->getOption('no-dev-init')
+            && ($io->getOption('dev-init') || $this->askYesNo($io, 'dev-init', 'Run `dev:init` (cs-fixer, git hook, agents, MCP) before the first commit?', true));
         $runMig = $useDb && $this->askYesNo($io, 'mig', 'Run `mig:go -fs` after install?');
         $runPrepare = $this->askYesNo($io, 'prepare', 'Run `windwalker prepare` after install?');
 
@@ -167,11 +171,31 @@ class EvaInitCommand implements CommandInterface
         $this->trackLockFiles($root);
 
         // 5. Git
-        $io->writeln('<info>[5/9] git init & first commit</info>');
+        $io->writeln('<info>[5/9] git init, dev:init & first commit</info>');
+
+        if ($this->run(['git', 'init', '-b', self::DEFAULT_BRANCH], $root, $io) !== 0) {
+            $io->errorStyle()->error('git init failed.');
+
+            return 1;
+        }
+
+        if ($runDevInit) {
+            // Runs after git init so the pre-commit hook can be registered
+            $devInit = [
+                PHP_BINARY, LYRA_ROOT . '/lyra', '--no-interaction', 'dev:init',
+                '--cs-fixer=yes', '--git-hook=yes', '--agents=yes', '--mcp=yes',
+            ];
+
+            if ($this->run($devInit, $root, $io) !== 0) {
+                $io->errorStyle()->error('dev:init failed.');
+
+                return 1;
+            }
+        }
+
         $git = [
-            ['git', 'init', '-b', self::DEFAULT_BRANCH],
             ['git', 'add', '--all'],
-            ['git', 'commit', '-m', 'First commit'],
+            ['git', 'commit', '--no-verify', '-m', 'First commit'],
         ];
 
         foreach ($git as $cmd) {
@@ -430,19 +454,19 @@ class EvaInitCommand implements CommandInterface
         return 0;
     }
 
-    private function askYesNo(IOInterface $io, string $option, string $question): bool
+    private function askYesNo(IOInterface $io, string $option, string $question, bool $default = false): bool
     {
         if ($io->getOption($option)) {
             return true;
         }
 
         if (!$io->isInteractive()) {
-            return false;
+            return $default;
         }
 
-        $answer = strtolower(trim((string) $io->ask($question . ' [y/N]: ')));
+        $answer = strtolower(trim((string) $io->ask($question . ($default ? ' [Y/n]: ' : ' [y/N]: '))));
 
-        return in_array($answer, ['y', 'yes'], true);
+        return $answer === '' ? $default : in_array($answer, ['y', 'yes'], true);
     }
 
     private function repoExists(string $full): bool
