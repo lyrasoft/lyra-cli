@@ -218,18 +218,20 @@ class EvaInitCommand implements CommandInterface
         }
 
         if ($runDevInit) {
-            $this->openPhpStorm($root, $io);
+            if ($this->openPhpStorm($root, $io)) {
+                // Runs after git init so the pre-commit hook can be registered
+                $devInit = [
+                    PHP_BINARY, LYRA_ROOT . '/lyra', '--no-interaction', 'dev:init',
+                    '--cs-fixer=yes', '--git-hook=yes', '--agents=yes', '--mcp=yes', '--lang=' . $devLang,
+                ];
 
-            // Runs after git init so the pre-commit hook can be registered
-            $devInit = [
-                PHP_BINARY, LYRA_ROOT . '/lyra', '--no-interaction', 'dev:init',
-                '--cs-fixer=yes', '--git-hook=yes', '--agents=yes', '--mcp=yes', '--lang=' . $devLang,
-            ];
-
-            if ($this->run($devInit, $root, $io) === 0) {
-                $this->devInitDone = true;
+                if ($this->run($devInit, $root, $io) === 0) {
+                    $this->devInitDone = true;
+                } else {
+                    $io->errorStyle()->warning('dev:init failed, continuing.');
+                }
             } else {
-                $io->errorStyle()->warning('dev:init failed, continuing.');
+                $io->errorStyle()->warning('PhpStorm did not open the project, skipping dev:init.');
             }
         }
 
@@ -469,7 +471,10 @@ class EvaInitCommand implements CommandInterface
         return $answer !== '' ? $answer : $default;
     }
 
-    private function openPhpStorm(string $root, IOInterface $io): void
+    /**
+     * Launch PhpStorm and block until it has opened the project (it creates .idea/workspace.xml).
+     */
+    private function openPhpStorm(string $root, IOInterface $io, int $timeout = 180): bool
     {
         $io->writeln('<info>Opening the project in PhpStorm</info>');
         $command = $this->phpStormLaunchCommand($root);
@@ -477,7 +482,7 @@ class EvaInitCommand implements CommandInterface
         if ($command === null) {
             $io->writeln('<comment>PhpStorm executable not found, please open the project manually.</comment>');
 
-            return;
+            return false;
         }
 
         $process = Process::fromShellCommandline($command);
@@ -487,11 +492,24 @@ class EvaInitCommand implements CommandInterface
         if (!$process->isSuccessful()) {
             $io->writeln('<comment>Cannot launch PhpStorm, please open the project manually.</comment>');
 
-            return;
+            return false;
         }
 
-        // Give the IDE time to pick up the project before dev:init
-        sleep(3);
+        $workspace = $root . '/.idea/workspace.xml';
+        $io->writeln('<info>Waiting for PhpStorm to open the project...</info>');
+
+        for ($waited = 0; $waited < $timeout; $waited += 2) {
+            if (is_file($workspace)) {
+                // Give the IDE time to finish indexing basics before dev:init
+                sleep(3);
+
+                return true;
+            }
+
+            sleep(2);
+        }
+
+        return false;
     }
 
     /**
