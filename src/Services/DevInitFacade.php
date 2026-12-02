@@ -51,16 +51,23 @@ class DevInitFacade
         $version = null;
         $lockedPackageName = null;
 
+        $branchAlias = null;
+
         foreach (['windwalker/core', 'windwalker/framework'] as $packageName) {
             foreach (['packages', 'packages-dev'] as $section) {
                 foreach ((array) ($lock[$section] ?? []) as $package) {
                     if (($package['name'] ?? null) === $packageName) {
                         $version = $package['version'] ?? null;
                         $lockedPackageName = $packageName;
+                        $branchAlias = $package['extra']['branch-alias'][$version] ?? null;
                         break 3;
                     }
                 }
             }
+        }
+
+        if (is_string($version) && !$this->isVersionAtLeast($version, 0, 0) && is_string($branchAlias)) {
+            $version = $branchAlias;
         }
 
         if (is_string($version) && !$this->isVersionAtLeast($version, 0, 0)) {
