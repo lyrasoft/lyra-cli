@@ -57,7 +57,7 @@ class EvaInitCommand implements CommandInterface
         $command->addOption('org', null, InputOption::VALUE_REQUIRED, 'GitHub organization.', 'lyrasoft');
         $command->addOption('title', null, InputOption::VALUE_REQUIRED, 'Website name (App Name and checklist issue).');
         $command->addOption('salt', null, InputOption::VALUE_REQUIRED, 'Custom secret (empty to auto generate).', '');
-        $command->addOption('no-db', null, InputOption::VALUE_NONE, 'Do not use database.');
+        $command->addOption('db', null, InputOption::VALUE_NEGATABLE, 'Use database (skip the prompt).');
         $command->addOption('db-driver', null, InputOption::VALUE_REQUIRED, 'Database driver.');
         $command->addOption('db-host', null, InputOption::VALUE_REQUIRED, 'Database host.');
         $command->addOption('db-name', null, InputOption::VALUE_REQUIRED, 'Database name.');
@@ -69,7 +69,9 @@ class EvaInitCommand implements CommandInterface
         $command->addOption('mig', null, InputOption::VALUE_NEGATABLE, 'Run `mig:go -fs` after install (skip the prompt).');
         $command->addOption('prepare', null, InputOption::VALUE_NEGATABLE, 'Run `windwalker prepare` after install (skip the prompt).');
         $command->addOption('public', null, InputOption::VALUE_NONE, 'Create a public repository (default private).');
-        $command->addOption('skip-github', null, InputOption::VALUE_NONE, 'Only create the local project and commit.');
+        $command->addOption('github', null, InputOption::VALUE_NEGATABLE, 'Create the GitHub repository and push (skip the prompt).');
+        $command->addOption('repo', null, InputOption::VALUE_REQUIRED, 'GitHub repository name (default: project name).');
+        $command->addOption('checklist', null, InputOption::VALUE_NEGATABLE, 'Create and pin the checklist issue (skip the prompt).');
         $command->addOption(
             'token',
             null,
@@ -99,7 +101,9 @@ class EvaInitCommand implements CommandInterface
         $project = $this->askValue($io, 'project', 'Project name (e.g. daidai): ');
         $template = $this->askChoice($io, 'template', 'Project template?', self::TEMPLATES, 'eva');
         $org = (string) $io->getOption('org');
-        $skipGithub = (bool) $io->getOption('skip-github');
+        $createGithub = $this->askYesNo($io, 'github', 'Create the GitHub repository automatically?', true);
+        $skipGithub = !$createGithub;
+        $repoName = $project;
 
         if ($project === null || !preg_match('/^[A-Za-z0-9][A-Za-z0-9._-]*$/', $project)) {
             $io->errorStyle()->error('A valid project name is required.');
@@ -123,26 +127,40 @@ class EvaInitCommand implements CommandInterface
         }
 
         if (!$skipGithub) {
+            $repoName = (string) $this->askValue($io, 'repo', "GitHub repository name ($org/...): ", $project);
+
+            if (!preg_match('/^[A-Za-z0-9][A-Za-z0-9._-]*$/', $repoName)) {
+                $io->errorStyle()->error('A valid repository name is required.');
+
+                return 1;
+            }
+
             if (!$this->ensureGithubAuth($io)) {
                 return 1;
             }
 
-            if ($this->repoExists("$org/$project")) {
-                $io->errorStyle()->error("GitHub repository $org/$project already exists.");
+            if ($this->repoExists("$org/$repoName")) {
+                $io->errorStyle()->error("GitHub repository $org/$repoName already exists.");
 
                 return 1;
             }
         }
 
         $title = (string) $this->askValue($io, 'title', 'Website name (App Name and checklist issue): ', $project);
-        $installerEnv = $this->collectInstallerEnv($io, $project, $title);
+        $useDb = $this->askYesNo($io, 'db', 'Use database?', true);
+        $installerEnv = $this->collectInstallerEnv($io, $project, $title, $useDb);
 
         if ($installerEnv === null) {
             return 1;
         }
 
         $private = !$io->getOption('public');
-        $useDb = ($installerEnv['STARTER_USE_DATABASE'] ?? 'true') === 'true';
+        $runChecklist = !$skipGithub && $this->askYesNo(
+            $io,
+            'checklist',
+            sprintf('Create the checklist issue "[%s] %s"?', $title, self::CHECKLIST_TITLE),
+            true
+        );
 
         // Ask everything up front, then run unattended
         $runDevInit = $this->askYesNo($io, 'phpstorm', 'Open the project in PhpStorm and run `dev:init` (cs-fixer, git hook, agents, MCP)?', true);
@@ -260,7 +278,7 @@ class EvaInitCommand implements CommandInterface
 
         // 6. GitHub repo + push
         $io->writeln('<info>[6/9] Create GitHub repository and push</info>');
-        $full = "$org/$project";
+        $full = "$org/$repoName";
         $create = [
             'gh', 'repo', 'create', $full,
             $private ? '--private' : '--public',
@@ -292,8 +310,12 @@ class EvaInitCommand implements CommandInterface
         );
 
         // 9. Checklist issue
-        $io->writeln('<info>[9/9] Create and pin checklist issue</info>');
-        $this->createChecklistIssue($full, $title, $root, $io);
+        if ($runChecklist) {
+            $io->writeln('<info>[9/9] Create and pin checklist issue</info>');
+            $this->createChecklistIssue($full, $title, $root, $io);
+        } else {
+            $io->writeln('[9/9] Checklist issue skipped.');
+        }
 
         // The first commit is already pushed, now run the local setup
         if (($code = $this->postInstall($io, $root, $runMig, $runPrepare)) !== 0) {
@@ -317,7 +339,7 @@ class EvaInitCommand implements CommandInterface
      *
      * @return  array<string, string>|null
      */
-    private function collectInstallerEnv(IOInterface $io, string $project, string $appName): ?array
+    private function collectInstallerEnv(IOInterface $io, string $project, string $appName, bool $useDb): ?array
     {
         $env = ['STARTER_APP_NAME' => $appName];
 
@@ -333,7 +355,7 @@ class EvaInitCommand implements CommandInterface
             $env['EARTH_FA_TOKEN'] = $faToken;
         }
 
-        if ($io->getOption('no-db')) {
+        if (!$useDb) {
             $env['STARTER_USE_DATABASE'] = 'false';
 
             return $env;
@@ -416,6 +438,8 @@ class EvaInitCommand implements CommandInterface
         file_put_contents($file, implode("\n", $lines));
     }
 
+    private const CHECKLIST_TITLE = '網站開發工作進度與檢核表';
+
     private const CHECKLIST_SOURCE = 'repos/lyrasoft/development-tools/contents/Windwalker-Project/project-checklist.md';
 
     private function createChecklistIssue(string $full, string $title, string $root, IOInterface $io): void
@@ -438,7 +462,7 @@ class EvaInitCommand implements CommandInterface
         $process = $this->newProcess([
             'gh', 'issue', 'create',
             '--repo', $full,
-            '--title', "[$title] 網站開發工作進度與檢核表",
+            '--title', "[$title] " . self::CHECKLIST_TITLE,
             '--body-file', $body,
         ]);
         $process->setWorkingDirectory($root);
