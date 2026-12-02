@@ -99,20 +99,9 @@ class EvaInitCommand implements CommandInterface
     private function doExecute(IOInterface $io): int
     {
         $project = $this->askValue($io, 'project', 'Project name (e.g. daidai): ');
-        $template = $this->askChoice($io, 'template', 'Project template?', self::TEMPLATES, 'eva');
-        $org = (string) $io->getOption('org');
-        $createGithub = $this->askYesNo($io, 'github', 'Create the GitHub repository automatically?', true);
-        $skipGithub = !$createGithub;
-        $repoName = $project;
 
         if ($project === null || !preg_match('/^[A-Za-z0-9][A-Za-z0-9._-]*$/', $project)) {
             $io->errorStyle()->error('A valid project name is required.');
-
-            return 1;
-        }
-
-        if ($template === null) {
-            $io->errorStyle()->error('Template must be eva or earth.');
 
             return 1;
         }
@@ -125,6 +114,19 @@ class EvaInitCommand implements CommandInterface
 
             return 1;
         }
+
+        $template = $this->askChoice($io, 'template', 'Project template?', self::TEMPLATES, 'eva');
+
+        if ($template === null) {
+            $io->errorStyle()->error('Template must be eva or earth.');
+
+            return 1;
+        }
+
+        $org = (string) $io->getOption('org');
+        $createGithub = $this->askYesNo($io, 'github', 'Create the GitHub repository automatically?', true);
+        $skipGithub = !$createGithub;
+        $repoName = $project;
 
         if (!$skipGithub) {
             $repoName = (string) $this->askValue($io, 'repo', "GitHub repository name ($org/...): ", $project);
