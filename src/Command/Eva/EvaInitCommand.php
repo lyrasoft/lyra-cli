@@ -60,6 +60,8 @@ class EvaInitCommand implements CommandInterface
         $command->addOption('db-user', null, InputOption::VALUE_REQUIRED, 'Database user.');
         $command->addOption('db-password', null, InputOption::VALUE_REQUIRED, 'Database password.');
         $command->addOption('fa-token', null, InputOption::VALUE_REQUIRED, 'FontAwesome Pro token (EARTH_FA_TOKEN).');
+        $command->addOption('mig', null, InputOption::VALUE_NONE, 'Run `mig:go -fs` after install (skip the prompt).');
+        $command->addOption('prepare', null, InputOption::VALUE_NONE, 'Run `windwalker prepare` after install (skip the prompt).');
         $command->addOption('public', null, InputOption::VALUE_NONE, 'Create a public repository (default private).');
         $command->addOption('skip-github', null, InputOption::VALUE_NONE, 'Only create the local project and commit.');
         $command->addOption(
@@ -99,6 +101,18 @@ class EvaInitCommand implements CommandInterface
             return 1;
         }
 
+        if (!$skipGithub) {
+            if (!$this->ensureGithubAuth($io)) {
+                return 1;
+            }
+
+            if ($this->repoExists("$org/$project")) {
+                $io->errorStyle()->error("GitHub repository $org/$project already exists.");
+
+                return 1;
+            }
+        }
+
         $title = (string) $this->askValue($io, 'title', 'Website name (App Name and checklist issue): ', $project);
         $installerEnv = $this->collectInstallerEnv($io, $project, $title);
 
@@ -107,10 +121,11 @@ class EvaInitCommand implements CommandInterface
         }
 
         $private = !$io->getOption('public');
+        $useDb = ($installerEnv['STARTER_USE_DATABASE'] ?? 'true') === 'true';
 
-        if (!$skipGithub && !$this->ensureGithubAuth($io)) {
-            return 1;
-        }
+        // Ask everything up front, then run unattended
+        $runMig = $useDb && $this->askYesNo($io, 'mig', 'Run `mig:go -fs` after install?');
+        $runPrepare = $this->askYesNo($io, 'prepare', 'Run `windwalker prepare` after install?');
 
         // 1. Create project
         $ver = trim((string) $io->getOption('ver'));
@@ -133,6 +148,26 @@ class EvaInitCommand implements CommandInterface
             $io->errorStyle()->error('composer create-project failed.');
 
             return 1;
+        }
+
+        if ($runMig) {
+            $io->writeln('<info>[1/9] php windwalker mig:go -fs</info>');
+
+            if ($this->run(['php', 'windwalker', 'mig:go', '-fs'], $root, $io) !== 0) {
+                $io->errorStyle()->error('mig:go failed.');
+
+                return 1;
+            }
+        }
+
+        if ($runPrepare) {
+            $io->writeln('<info>[1/9] php windwalker prepare</info>');
+
+            if ($this->run(['php', 'windwalker', 'prepare'], $root, $io) !== 0) {
+                $io->errorStyle()->error('windwalker prepare failed.');
+
+                return 1;
+            }
         }
 
         // 2. README
@@ -377,6 +412,29 @@ class EvaInitCommand implements CommandInterface
             : (string) $io->ask($question);
 
         return $answer !== '' ? $answer : $default;
+    }
+
+    private function askYesNo(IOInterface $io, string $option, string $question): bool
+    {
+        if ($io->getOption($option)) {
+            return true;
+        }
+
+        if (!$io->isInteractive()) {
+            return false;
+        }
+
+        $answer = strtolower(trim((string) $io->ask($question . ' [y/N]: ')));
+
+        return in_array($answer, ['y', 'yes'], true);
+    }
+
+    private function repoExists(string $full): bool
+    {
+        $process = $this->newProcess(['gh', 'repo', 'view', $full, '--json', 'name']);
+        $process->run();
+
+        return $process->isSuccessful();
     }
 
     private function askChoice(
