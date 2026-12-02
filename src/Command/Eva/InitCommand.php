@@ -58,6 +58,7 @@ class InitCommand implements CommandInterface
         $command->addOption('db-name', null, InputOption::VALUE_REQUIRED, 'Database name.');
         $command->addOption('db-user', null, InputOption::VALUE_REQUIRED, 'Database user.');
         $command->addOption('db-password', null, InputOption::VALUE_REQUIRED, 'Database password.');
+        $command->addOption('fa-token', null, InputOption::VALUE_REQUIRED, 'FontAwesome Pro token (EARTH_FA_TOKEN).');
         $command->addOption('public', null, InputOption::VALUE_NONE, 'Create a public repository (default private).');
         $command->addOption('skip-github', null, InputOption::VALUE_NONE, 'Only create the local project and commit.');
         $command->addOption(
@@ -98,9 +99,9 @@ class InitCommand implements CommandInterface
         }
 
         $title = (string) $this->askValue($io, 'title', 'Website name (App Name and checklist issue): ', $project);
-        $answers = $this->collectInstallerAnswers($io, $project, $title);
+        $installerEnv = $this->collectInstallerEnv($io, $project, $title);
 
-        if ($answers === null) {
+        if ($installerEnv === null) {
             return 1;
         }
 
@@ -112,11 +113,9 @@ class InitCommand implements CommandInterface
 
         // 1. Create project
         $io->writeln("<info>[1/9] composer create-project lyrasoft/$template $project</info>");
-        $process = $this->newProcess(['composer', 'create-project', "lyrasoft/$template", $project]);
+        $process = $this->newProcess(['composer', 'create-project', '--no-interaction', "lyrasoft/$template", $project]);
         $process->setWorkingDirectory($parent);
-        $process->setInput($answers);
-        // Keep Composer interactive although answers are piped through stdin.
-        $process->setEnv(array_merge($process->getEnv(), ['SHELL_INTERACTIVE' => '1']));
+        $process->setEnv(array_merge($process->getEnv(), $installerEnv));
 
         if ($this->exec($process, $io) !== 0 || !is_dir($root)) {
             $io->errorStyle()->error('composer create-project failed.');
@@ -210,36 +209,49 @@ class InitCommand implements CommandInterface
     }
 
     /**
-     * Build the stdin answers for the Eva/Earth installer prompts, in prompt order.
+     * Build the STARTER_* / EARTH_* variables that preset the Eva/Earth installer prompts.
+     *
+     * @return  array<string, string>|null
      */
-    private function collectInstallerAnswers(IOInterface $io, string $project, string $appName): ?string
+    private function collectInstallerEnv(IOInterface $io, string $project, string $appName): ?array
     {
-        // Prompt order of StarterInstaller::rootInstall: App Name, secret, database, then the npmrc token.
-        $lines = [$appName, (string) $io->getOption('salt')];
+        $env = ['STARTER_APP_NAME' => $appName];
 
-        if ($io->getOption('no-db')) {
-            $lines[] = 'n';
-        } else {
-            $drivers = array_combine(self::DB_DRIVERS, self::DB_DRIVERS);
-            $driver = $this->askChoice($io, 'db-driver', 'Database driver?', $drivers, 'pdo_mysql');
+        $secret = (string) $io->getOption('salt');
 
-            if ($driver === null) {
-                $io->errorStyle()->error('Unknown database driver.');
-
-                return null;
-            }
-
-            $lines[] = 'y';
-            $lines[] = (string) (array_search($driver, self::DB_DRIVERS, true) + 1);
-            $lines[] = $this->askValue($io, 'db-host', 'Database host [localhost]: ', 'localhost');
-            $lines[] = $this->askValue($io, 'db-name', "Database name [$project]: ", $project);
-            $lines[] = $this->askValue($io, 'db-user', 'Database user [root]: ', 'root');
-            $lines[] = $this->askValue($io, 'db-password', 'Database password: ', '', true);
+        if ($secret !== '') {
+            $env['STARTER_APP_SECRET'] = $secret;
         }
 
-        $lines[] = '';
+        $faToken = (string) $io->getOption('fa-token');
 
-        return implode("\n", $lines) . "\n";
+        if ($faToken !== '') {
+            $env['EARTH_FA_TOKEN'] = $faToken;
+        }
+
+        if ($io->getOption('no-db')) {
+            $env['STARTER_USE_DATABASE'] = 'false';
+
+            return $env;
+        }
+
+        $drivers = array_combine(self::DB_DRIVERS, self::DB_DRIVERS);
+        $driver = $this->askChoice($io, 'db-driver', 'Database driver?', $drivers, 'pdo_mysql');
+
+        if ($driver === null) {
+            $io->errorStyle()->error('Unknown database driver.');
+
+            return null;
+        }
+
+        $env['STARTER_USE_DATABASE'] = 'true';
+        $env['STARTER_DATABASE_DRIVER'] = $driver;
+        $env['STARTER_DATABASE_HOST'] = (string) $this->askValue($io, 'db-host', 'Database host [localhost]: ', 'localhost');
+        $env['STARTER_DATABASE_NAME'] = (string) $this->askValue($io, 'db-name', "Database name [$project]: ", $project);
+        $env['STARTER_DATABASE_USER'] = (string) $this->askValue($io, 'db-user', 'Database user [root]: ', 'root');
+        $env['STARTER_DATABASE_PASSWORD'] = (string) $this->askValue($io, 'db-password', 'Database password: ', '', true);
+
+        return $env;
     }
 
     private function replaceReadme(string $root, IOInterface $io): void
