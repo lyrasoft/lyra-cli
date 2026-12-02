@@ -43,6 +43,10 @@ class EvaInitCommand implements CommandInterface
 
     private ?string $ghToken = null;
 
+    private ?string $projectRoot = null;
+
+    private bool $devInitDone = false;
+
     public function __construct(private readonly Application $app) {}
 
     public function configure(Command $command): void
@@ -60,10 +64,13 @@ class EvaInitCommand implements CommandInterface
         $command->addOption('db-user', null, InputOption::VALUE_REQUIRED, 'Database user.');
         $command->addOption('db-password', null, InputOption::VALUE_REQUIRED, 'Database password.');
         $command->addOption('fa-token', null, InputOption::VALUE_REQUIRED, 'FontAwesome Pro token (EARTH_FA_TOKEN).');
-        $command->addOption('dev-init', null, InputOption::VALUE_NONE, 'Run dev:init before the first commit (skip the prompt).');
-        $command->addOption('no-dev-init', null, InputOption::VALUE_NONE, 'Do not run dev:init.');
+        $command->addOption('phpstorm', null, InputOption::VALUE_NONE, 'Open PhpStorm and run dev:init (skip the prompt).');
+        $command->addOption('no-phpstorm', null, InputOption::VALUE_NONE, 'Do not open PhpStorm / run dev:init.');
+        $command->addOption('lang', null, InputOption::VALUE_REQUIRED, 'Agents language for dev:init (zh-TW or en).');
         $command->addOption('mig', null, InputOption::VALUE_NONE, 'Run `mig:go -fs` after install (skip the prompt).');
+        $command->addOption('no-mig', null, InputOption::VALUE_NONE, 'Do not run `mig:go -fs`.');
         $command->addOption('prepare', null, InputOption::VALUE_NONE, 'Run `windwalker prepare` after install (skip the prompt).');
+        $command->addOption('no-prepare', null, InputOption::VALUE_NONE, 'Do not run `windwalker prepare`.');
         $command->addOption('public', null, InputOption::VALUE_NONE, 'Create a public repository (default private).');
         $command->addOption('skip-github', null, InputOption::VALUE_NONE, 'Only create the local project and commit.');
         $command->addOption(
@@ -76,6 +83,21 @@ class EvaInitCommand implements CommandInterface
     }
 
     public function execute(IOInterface $io): int
+    {
+        $code = $this->doExecute($io);
+
+        if ($this->projectRoot !== null && !$this->devInitDone) {
+            $io->newLine();
+            $io->writeln('<comment>dev:init has not been run for this project.</comment>');
+            $io->writeln('<comment>Please open the project in PhpStorm, then run in its terminal:</comment>');
+            $io->writeln('  cd ' . $this->projectRoot);
+            $io->writeln('  lyra dev:init');
+        }
+
+        return $code;
+    }
+
+    private function doExecute(IOInterface $io): int
     {
         $project = $this->askValue($io, 'project', 'Project name (e.g. daidai): ');
         $template = $this->askChoice($io, 'template', 'Project template?', self::TEMPLATES, 'eva');
@@ -126,10 +148,28 @@ class EvaInitCommand implements CommandInterface
         $useDb = ($installerEnv['STARTER_USE_DATABASE'] ?? 'true') === 'true';
 
         // Ask everything up front, then run unattended
-        $runDevInit = !$io->getOption('no-dev-init')
-            && ($io->getOption('dev-init') || $this->askYesNo($io, 'dev-init', 'Run `dev:init` (cs-fixer, git hook, agents, MCP) before the first commit?', true));
-        $runMig = $useDb && $this->askYesNo($io, 'mig', 'Run `mig:go -fs` after install?');
-        $runPrepare = $this->askYesNo($io, 'prepare', 'Run `windwalker prepare` after install?');
+        $runDevInit = !$io->getOption('no-phpstorm')
+            && $this->askYesNo($io, 'phpstorm', 'Open the project in PhpStorm and run `dev:init` (cs-fixer, git hook, agents, MCP)?', true);
+        $devLang = 'zh-TW';
+
+        if ($runDevInit) {
+            $devLang = (string) $this->askChoice(
+                $io,
+                'lang',
+                'Agents language for dev:init?',
+                ['zh-TW' => '繁體中文 (zh-TW)', 'en' => 'English (en)'],
+                'zh-TW'
+            );
+
+            if ($devLang === '') {
+                $io->errorStyle()->error('--lang must be zh-TW or en.');
+
+                return 1;
+            }
+        }
+
+        $runMig = $useDb && $this->askYesNo($io, 'mig', 'Run `mig:go -fs` after install?', true);
+        $runPrepare = $this->askYesNo($io, 'prepare', 'Run `windwalker prepare` after install?', true);
 
         // 1. Create project
         $ver = trim((string) $io->getOption('ver'));
@@ -153,6 +193,8 @@ class EvaInitCommand implements CommandInterface
 
             return 1;
         }
+
+        $this->projectRoot = $root;
 
         // 2. README
         $io->writeln('<info>[2/9] Replace README.md</info>');
@@ -180,16 +222,18 @@ class EvaInitCommand implements CommandInterface
         }
 
         if ($runDevInit) {
+            $this->openPhpStorm($root, $io);
+
             // Runs after git init so the pre-commit hook can be registered
             $devInit = [
                 PHP_BINARY, LYRA_ROOT . '/lyra', '--no-interaction', 'dev:init',
-                '--cs-fixer=yes', '--git-hook=yes', '--agents=yes', '--mcp=yes',
+                '--cs-fixer=yes', '--git-hook=yes', '--agents=yes', '--mcp=yes', '--lang=' . $devLang,
             ];
 
-            if ($this->run($devInit, $root, $io) !== 0) {
-                $io->errorStyle()->error('dev:init failed.');
-
-                return 1;
+            if ($this->run($devInit, $root, $io) === 0) {
+                $this->devInitDone = true;
+            } else {
+                $io->errorStyle()->warning('dev:init failed, continuing.');
             }
         }
 
@@ -429,6 +473,110 @@ class EvaInitCommand implements CommandInterface
         return $answer !== '' ? $answer : $default;
     }
 
+    private function openPhpStorm(string $root, IOInterface $io): void
+    {
+        $io->writeln('<info>Opening the project in PhpStorm</info>');
+        $command = $this->phpStormLaunchCommand($root);
+
+        if ($command === null) {
+            $io->writeln('<comment>PhpStorm executable not found, please open the project manually.</comment>');
+
+            return;
+        }
+
+        $process = Process::fromShellCommandline($command);
+        $process->setTimeout(60);
+        $process->run();
+
+        if (!$process->isSuccessful()) {
+            $io->writeln('<comment>Cannot launch PhpStorm, please open the project manually.</comment>');
+
+            return;
+        }
+
+        // Give the IDE time to pick up the project before dev:init
+        sleep(3);
+    }
+
+    /**
+     * Search the PhpStorm launcher on Windows / macOS / Linux and build a detached launch command line.
+     */
+    private function phpStormLaunchCommand(string $root): ?string
+    {
+        $dir = escapeshellarg($root);
+
+        if (PHP_OS_FAMILY === 'Windows') {
+            $local = getenv('LOCALAPPDATA') ?: '';
+            $patterns = [
+                $local . '/Programs/PhpStorm*/bin/phpstorm64.exe',
+                $local . '/JetBrains/Toolbox/apps/PhpStorm/ch-*/*/bin/phpstorm64.exe',
+                (getenv('ProgramFiles') ?: 'C:/Program Files') . '/JetBrains/PhpStorm*/bin/phpstorm64.exe',
+                $local . '/JetBrains/Toolbox/scripts/phpstorm.cmd',
+            ];
+
+            $exe = $this->globLast($patterns) ?? $this->findInPath(['phpstorm64.exe', 'phpstorm.cmd', 'phpstorm.bat']);
+
+            return $exe === null
+                ? null
+                : sprintf('start "" "%s" "%s"', str_replace('/', '\\', $exe), str_replace('/', '\\', $root));
+        }
+
+        if (PHP_OS_FAMILY === 'Darwin') {
+            $home = getenv('HOME') ?: '';
+            $app = $this->globLast(['/Applications/PhpStorm*.app', $home . '/Applications/PhpStorm*.app']);
+
+            return $app === null
+                ? ($this->findInPath(['phpstorm']) !== null ? 'phpstorm ' . $dir : null)
+                : sprintf('open -a %s %s', escapeshellarg($app), $dir);
+        }
+
+        $home = getenv('HOME') ?: '';
+        $exe = $this->findInPath(['phpstorm', 'phpstorm.sh'])
+            ?? $this->globLast([
+                $home . '/.local/share/JetBrains/Toolbox/scripts/phpstorm',
+                '/opt/phpstorm*/bin/phpstorm.sh',
+                '/snap/bin/phpstorm',
+            ]);
+
+        return $exe === null ? null : sprintf('nohup %s %s >/dev/null 2>&1 &', escapeshellarg($exe), $dir);
+    }
+
+    /**
+     * @param  string[]  $patterns
+     */
+    private function globLast(array $patterns): ?string
+    {
+        foreach ($patterns as $pattern) {
+            $matches = glob($pattern) ?: [];
+
+            if ($matches !== []) {
+                sort($matches);
+
+                return end($matches);
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * @param  string[]  $names
+     */
+    private function findInPath(array $names): ?string
+    {
+        foreach (explode(PATH_SEPARATOR, (string) getenv('PATH')) as $path) {
+            foreach ($names as $name) {
+                $file = rtrim($path, '/\\') . DIRECTORY_SEPARATOR . $name;
+
+                if ($path !== '' && is_file($file)) {
+                    return $file;
+                }
+            }
+        }
+
+        return null;
+    }
+
     private function postInstall(IOInterface $io, string $root, bool $runMig, bool $runPrepare): int
     {
         if ($runMig) {
@@ -458,6 +606,10 @@ class EvaInitCommand implements CommandInterface
     {
         if ($io->getOption($option)) {
             return true;
+        }
+
+        if ($io->getOption("no-$option")) {
+            return false;
         }
 
         if (!$io->isInteractive()) {
