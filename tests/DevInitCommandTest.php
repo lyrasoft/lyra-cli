@@ -232,12 +232,12 @@ final class DevInitCommandTest extends TestCase
             [$status, , $io] = runDevInit(
                 $service,
                 [],
-                ['no', 'no', 'yes', 'en', 'yes', 'no'],
+                ['en', 'no', 'no', 'yes', 'yes', 'no'],
                 true
             );
             checkDevInit($status === 0, 'Interactive setup should complete.');
             checkDevInit(
-                array_column($io->questions, 2) === ['no', 'no', 'no', 'zh-TW', 'no', 'no'],
+                array_column($io->questions, 2) === ['zh-TW', 'no', 'no', 'no', 'no', 'no'],
                 'Every interactive question should have the documented safe default.'
             );
             checkDevInit(
@@ -252,14 +252,18 @@ final class DevInitCommandTest extends TestCase
             [$status, $output] = runDevInit(
                 $service,
                 ['--agents' => 'yes', '--mcp' => 'yes'],
-                ['no', 'no', null],
+                [null, 'no', 'no', 'no'],
                 true
             );
             checkDevInit(
-                $status === 1 && str_contains($output, 'No agents language selected.') && $service->calls === [],
-                'A missing language selection should stop before agents and MCP installation.'
+                $status === 0 && $service->calls === [
+                    ['lyra', ['agents:install', '--lang=zh-TW']],
+                    ['mcp', [false]],
+                ],
+                'A missing language selection should fall back to the default language.'
             );
 
+            $service->calls = [];
             $service->project = ['version' => '4.2.0', 'agentsInstalled' => false];
             $service->result = 17;
             [$status] = runDevInit(

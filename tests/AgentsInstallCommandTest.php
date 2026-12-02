@@ -102,6 +102,11 @@ class TestAgentsIO extends IO
         return array_shift($this->confirmations);
     }
 
+    public function askSelect(string $question, array $options, mixed $default = null): mixed
+    {
+        return $default;
+    }
+
     public function askAndHideAnswer(string|\Symfony\Component\Console\Question\Question $question): mixed
     {
         $this->hiddenQuestions++;
