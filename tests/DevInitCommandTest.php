@@ -17,7 +17,14 @@ class TestDevInitFacade extends DevInitFacade
     public array $calls = [];
     public int $result = 0;
 
+    public ?string $shell = 'zsh';
+
     public function __construct() {}
+
+    public function detectShell(): ?string
+    {
+        return $this->shell;
+    }
 
     public function inspectProject(string $root): ?array
     {
@@ -207,15 +214,30 @@ final class DevInitCommandTest extends TestCase
             );
 
             $service->calls = [];
+            [$status, $output] = runDevInit($service, ['--auto-complete' => 'yes']);
+            checkDevInit(
+                $status === 0 && $service->calls === [['windwalker', ['auto-complete', '--shell-type=zsh']]],
+                'Auto-completion should use the detected shell.'
+            );
+            $service->calls = [];
+            $service->shell = null;
+            [$status, $output] = runDevInit($service, ['--auto-complete' => 'yes']);
+            checkDevInit(
+                $status === 0 && $service->calls === [] && str_contains($output, 'skipping auto-completion'),
+                'An unsupported shell should skip auto-completion.'
+            );
+            $service->shell = 'zsh';
+
+            $service->calls = [];
             [$status, , $io] = runDevInit(
                 $service,
                 [],
-                ['no', 'no', 'yes', 'en', 'yes'],
+                ['no', 'no', 'yes', 'en', 'yes', 'no'],
                 true
             );
             checkDevInit($status === 0, 'Interactive setup should complete.');
             checkDevInit(
-                array_column($io->questions, 2) === ['no', 'no', 'no', 'zh-TW', 'no'],
+                array_column($io->questions, 2) === ['no', 'no', 'no', 'zh-TW', 'no', 'no'],
                 'Every interactive question should have the documented safe default.'
             );
             checkDevInit(

@@ -16,7 +16,7 @@ use Windwalker\Console\IOInterface;
 #[CommandWrapper(description: 'Initialize team development tools in a Windwalker project.')]
 class DevInitCommand implements CommandInterface
 {
-    private const SETUP_OPTIONS = ['cs-fixer', 'git-hook', 'agents', 'mcp'];
+    private const SETUP_OPTIONS = ['cs-fixer', 'git-hook', 'agents', 'mcp', 'auto-complete'];
 
     private const LANGUAGE_CHOICES = ['zh-TW' => '繁體中文 (zh-TW)', 'en' => 'English (en)'];
 
@@ -114,6 +114,13 @@ class DevInitCommand implements CommandInterface
             return 1;
         }
 
+        if (
+            $this->choose($io, 'auto-complete', 'Install Windwalker shell auto-completion?')
+            && $this->installAutoComplete($root, $io) !== 0
+        ) {
+            return 1;
+        }
+
         $io->style()->success('Development environment setup completed.');
 
         return 0;
@@ -151,6 +158,19 @@ class DevInitCommand implements CommandInterface
         }
 
         return $this->devInit->runWindwalkerCommand($root, $arguments, $io);
+    }
+
+    private function installAutoComplete(string $root, IOInterface $io): int
+    {
+        $shell = $this->devInit->detectShell();
+
+        if ($shell === null) {
+            $io->writeln('Cannot detect a supported shell (zsh or bash); skipping auto-completion setup.');
+
+            return 0;
+        }
+
+        return $this->devInit->runWindwalkerCommand($root, ['auto-complete', '--shell-type=' . $shell], $io);
     }
 
     private function choose(IOInterface $io, string $option, string $question): bool

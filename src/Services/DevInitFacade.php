@@ -125,6 +125,22 @@ class DevInitFacade
         return $this->runProcess([PHP_BINARY, $script, '--no-interaction', ...$arguments], $root, $io);
     }
 
+    /**
+     * @return  'zsh'|'bash'|null
+     */
+    public function detectShell(): ?string
+    {
+        $shell = getenv('SHELL');
+
+        if (!is_string($shell) || $shell === '') {
+            return null;
+        }
+
+        $shell = basename(str_replace('\\', '/', $shell));
+
+        return in_array($shell, ['zsh', 'bash'], true) ? $shell : null;
+    }
+
     public function registerGitHook(string $root, IOInterface $io): int
     {
         $manifest = $this->readJson($root . '/composer.json');
