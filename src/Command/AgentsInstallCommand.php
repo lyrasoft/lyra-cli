@@ -64,8 +64,7 @@ class AgentsInstallCommand implements CommandInterface
             'lang',
             'l',
             InputOption::VALUE_REQUIRED,
-            'The language directory.',
-            'zh-TW',
+            'The language directory. Asked interactively when omitted.',
         );
         $command->addOption(
             'target',
@@ -95,7 +94,16 @@ class AgentsInstallCommand implements CommandInterface
         $gh = $this->findGithubCli();
         $repos = (array) $io->getArgument('repo') ?: ['lyrasoft/skills'];
         $ref = (string) $io->getOption('ref');
-        $lang = trim((string) $io->getOption('lang'), '/\\');
+        $lang = $io->getOption('lang');
+
+        if ($lang === null || $lang === '') {
+            $choices = ['zh-TW' => '繁體中文 (zh-TW)', 'en' => 'English (en)'];
+            $lang = $io->isInteractive()
+                ? ($io->askSelect('Choose the agents language?', $choices, 'zh-TW') ?? 'zh-TW')
+                : 'zh-TW';
+        }
+
+        $lang = trim((string) $lang, '/\\');
         $base = 'files/' . $lang . '/';
         $paths = array_values(
             array_filter(

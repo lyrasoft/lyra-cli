@@ -78,6 +78,8 @@ class DevInitCommand implements CommandInterface
             return 1;
         }
 
+        $language = $io->getOption('agents') === 'no' ? self::DEFAULT_LANGUAGE : $this->chooseLanguage($io);
+
         $supportsProjectSetup = $this->devInit->isVersionAtLeast($project['version'], 4, 2);
 
         if ($supportsProjectSetup) {
@@ -102,7 +104,7 @@ class DevInitCommand implements CommandInterface
 
         if (
             $this->choose($io, 'agents', 'Install team agent instructions and skills?')
-            && $this->installAgents($root, $useWindwalkerAgents, $io) !== 0
+            && $this->installAgents($root, $useWindwalkerAgents, $language, $io) !== 0
         ) {
             return 1;
         }
@@ -126,16 +128,8 @@ class DevInitCommand implements CommandInterface
         return 0;
     }
 
-    private function installAgents(string $root, bool $useWindwalkerAgents, IOInterface $io): int
+    private function installAgents(string $root, bool $useWindwalkerAgents, string $language, IOInterface $io): int
     {
-        $language = $this->chooseLanguage($io);
-
-        if ($language === null) {
-            $io->errorStyle()->error('No agents language selected.');
-
-            return 1;
-        }
-
         $arguments = ['agents:install', '--lang=' . $language];
 
         return $useWindwalkerAgents
@@ -188,7 +182,7 @@ class DevInitCommand implements CommandInterface
         return $io->askSelect($question, ['yes' => 'Yes', 'no' => 'No'], 'no') === 'yes';
     }
 
-    private function chooseLanguage(IOInterface $io): ?string
+    private function chooseLanguage(IOInterface $io): string
     {
         $language = $io->getOption('lang');
 
@@ -200,11 +194,11 @@ class DevInitCommand implements CommandInterface
             return self::DEFAULT_LANGUAGE;
         }
 
-        return $io->askSelect(
+        return (string) ($io->askSelect(
             'Choose the agents language?',
             self::LANGUAGE_CHOICES,
             self::DEFAULT_LANGUAGE
-        );
+        ) ?? self::DEFAULT_LANGUAGE);
     }
 
     private function validateOptions(IOInterface $io): void
