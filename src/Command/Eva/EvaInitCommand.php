@@ -472,9 +472,9 @@ class EvaInitCommand implements CommandInterface
     }
 
     /**
-     * Launch PhpStorm and block until it has opened the project (it creates .idea/workspace.xml).
+     * Launch PhpStorm and block until it has opened the project (it creates the .idea directory).
      */
-    private function openPhpStorm(string $root, IOInterface $io, int $timeout = 180): bool
+    private function openPhpStorm(string $root, IOInterface $io, int $timeout = 90): bool
     {
         $io->writeln('<info>Opening the project in PhpStorm</info>');
         $command = $this->phpStormLaunchCommand($root);
@@ -495,11 +495,11 @@ class EvaInitCommand implements CommandInterface
             return false;
         }
 
-        $workspace = $root . '/.idea/workspace.xml';
+        $marker = $root . '/.idea';
         $io->writeln('<info>Waiting for PhpStorm to open the project...</info>');
 
         for ($waited = 0; $waited < $timeout; $waited += 2) {
-            if (is_file($workspace)) {
+            if (is_dir($marker)) {
                 // Give the IDE time to finish indexing basics before dev:init
                 sleep(3);
 
