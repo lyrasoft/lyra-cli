@@ -427,13 +427,7 @@ class EvaInitCommand implements CommandInterface
         $content = $fetch->isSuccessful() ? $fetch->getOutput() : '';
 
         if (trim($content) === '') {
-            $io->writeln('<comment>Cannot fetch the remote checklist, using the bundled template.</comment>');
-            $local = LYRA_ROOT . '/resources/eva-checklist.md';
-            $content = is_file($local) ? (string) file_get_contents($local) : '';
-        }
-
-        if (trim($content) === '') {
-            $io->writeln('<comment>Checklist template missing, skip issue.</comment>');
+            $io->writeln('<comment>Cannot fetch the remote checklist, skip issue.</comment>');
 
             return;
         }
