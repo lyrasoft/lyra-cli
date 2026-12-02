@@ -203,6 +203,10 @@ class EvaInitCommand implements CommandInterface
         }
 
         if ($skipGithub) {
+            if (($code = $this->postInstall($io, $root, $runMig, $runPrepare)) !== 0) {
+                return $code;
+            }
+
             $io->style()->success("Project created at $root (GitHub steps skipped).");
 
             return 0;
@@ -244,6 +248,13 @@ class EvaInitCommand implements CommandInterface
         // 9. Checklist issue
         $io->writeln('<info>[9/9] Create and pin checklist issue</info>');
         $this->createChecklistIssue($full, $title, $root, $io);
+
+        // The first commit is already pushed, now run the local setup
+        if (($code = $this->postInstall($io, $root, $runMig, $runPrepare)) !== 0) {
+            $io->errorStyle()->warning('The repository is ready, but the local setup failed. Fix it and run the commands manually.');
+
+            return $code;
+        }
 
         $io->style()->success("Project $full is ready: $root");
         $io->newLine();
@@ -412,6 +423,31 @@ class EvaInitCommand implements CommandInterface
             : (string) $io->ask($question);
 
         return $answer !== '' ? $answer : $default;
+    }
+
+    private function postInstall(IOInterface $io, string $root, bool $runMig, bool $runPrepare): int
+    {
+        if ($runMig) {
+            $io->writeln('<info>php windwalker mig:go -fs</info>');
+
+            if ($this->run(['php', 'windwalker', 'mig:go', '-fs'], $root, $io) !== 0) {
+                $io->errorStyle()->error('mig:go failed.');
+
+                return 1;
+            }
+        }
+
+        if ($runPrepare) {
+            $io->writeln('<info>php windwalker prepare</info>');
+
+            if ($this->run(['php', 'windwalker', 'prepare'], $root, $io) !== 0) {
+                $io->errorStyle()->error('windwalker prepare failed.');
+
+                return 1;
+            }
+        }
+
+        return 0;
     }
 
     private function askYesNo(IOInterface $io, string $option, string $question): bool
