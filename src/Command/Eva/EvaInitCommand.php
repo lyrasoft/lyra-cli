@@ -19,7 +19,7 @@ use Windwalker\Console\IOInterface;
  * @see https://lyrasoft.atlassian.net/wiki/spaces/MEG/pages/494764033/SOP+GitHub+Windwalker+Earth+Eva
  */
 #[CommandWrapper(description: 'Create an Eva/Earth project, push it to GitHub and set up the repository.')]
-class InitCommand implements CommandInterface
+class EvaInitCommand implements CommandInterface
 {
     private const TEMPLATES = ['eva' => 'lyrasoft/eva (default)', 'earth' => 'lyrasoft/earth'];
 
