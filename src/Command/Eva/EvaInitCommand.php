@@ -608,7 +608,6 @@ class EvaInitCommand implements CommandInterface
 
     private function openPhpStorm(string $root, IOInterface $io, int $timeout = 90): bool
     {
-        $io->writeln('<info>Opening the project in PhpStorm</info>');
         $command = $this->phpStormLaunchCommand($root);
 
         if ($command === null) {
@@ -616,6 +615,14 @@ class EvaInitCommand implements CommandInterface
 
             return false;
         }
+
+        for ($i = 5; $i >= 1; $i--) {
+            $io->write(sprintf("\r<comment>PhpStorm will open in %d second(s)...</comment> ", $i));
+            sleep(1);
+        }
+
+        $io->writeln('');
+        $io->writeln('<info>Opening the project in PhpStorm</info>');
 
         $process = Process::fromShellCommandline($command);
         $process->setTimeout(60);
