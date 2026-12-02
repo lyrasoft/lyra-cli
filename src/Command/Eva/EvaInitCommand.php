@@ -170,11 +170,11 @@ class EvaInitCommand implements CommandInterface
         $title = (string) $this->askValue(
             $io,
             'title',
-            "Website name (App Name and checklist issue) [$defaultTitle]: ",
+            "App Name (PascalCase) [$defaultTitle]: ",
             $defaultTitle
         );
 
-        $template = $this->askChoice($io, 'template', 'Project template?', self::TEMPLATES, 'eva');
+        $template = $this->askChoice($io, 'template', 'Project template? [eva]', self::TEMPLATES, 'eva');
 
         if ($template === null) {
             $io->errorStyle()->error('Template must be eva or earth.');
@@ -192,7 +192,7 @@ class EvaInitCommand implements CommandInterface
         }
 
         if (!$skipGithub) {
-            $repoName = (string) $this->askValue($io, 'repo', "GitHub repository name ($org/...) [$project]: ", $project);
+            $repoName = (string) $this->askValue($io, 'repo', "GitHub repository name $org/[$project]: ", $project);
 
             if (!preg_match('/^[A-Za-z0-9][A-Za-z0-9._-]*$/', $repoName)) {
                 $io->errorStyle()->error('A valid repository name is required.');
