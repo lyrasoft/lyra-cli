@@ -148,7 +148,17 @@ class EvaInitCommand implements CommandInterface
             }
         }
 
-        $title = (string) $this->askValue($io, 'title', 'Website name (App Name and checklist issue): ', $project);
+        $defaultTitle = ucfirst(preg_replace_callback(
+            '/[._-]+([A-Za-z0-9])/',
+            static fn(array $m) => strtoupper($m[1]),
+            $project
+        ));
+        $title = (string) $this->askValue(
+            $io,
+            'title',
+            "Website name (App Name and checklist issue) [$defaultTitle]: ",
+            $defaultTitle
+        );
         $useDb = $this->askYesNo($io, 'db', 'Use database?', true);
         $installerEnv = $this->collectInstallerEnv($io, $project, $title, $useDb);
 
