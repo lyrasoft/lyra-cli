@@ -129,7 +129,7 @@ class EvaInitCommand implements CommandInterface
         $repoName = $project;
 
         if (!$skipGithub) {
-            $repoName = (string) $this->askValue($io, 'repo', "GitHub repository name ($org/...): ", $project);
+            $repoName = (string) $this->askValue($io, 'repo', "GitHub repository name ($org/...) [$project]: ", $project);
 
             if (!preg_match('/^[A-Za-z0-9][A-Za-z0-9._-]*$/', $repoName)) {
                 $io->errorStyle()->error('A valid repository name is required.');
