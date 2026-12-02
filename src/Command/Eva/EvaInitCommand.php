@@ -64,13 +64,10 @@ class EvaInitCommand implements CommandInterface
         $command->addOption('db-user', null, InputOption::VALUE_REQUIRED, 'Database user.');
         $command->addOption('db-password', null, InputOption::VALUE_REQUIRED, 'Database password.');
         $command->addOption('fa-token', null, InputOption::VALUE_REQUIRED, 'FontAwesome Pro token (EARTH_FA_TOKEN).');
-        $command->addOption('phpstorm', null, InputOption::VALUE_NONE, 'Open PhpStorm and run dev:init (skip the prompt).');
-        $command->addOption('no-phpstorm', null, InputOption::VALUE_NONE, 'Do not open PhpStorm / run dev:init.');
+        $command->addOption('phpstorm', null, InputOption::VALUE_NEGATABLE, 'Open PhpStorm and run dev:init (skip the prompt).');
         $command->addOption('lang', null, InputOption::VALUE_REQUIRED, 'Agents language for dev:init (zh-TW or en).');
-        $command->addOption('mig', null, InputOption::VALUE_NONE, 'Run `mig:go -fs` after install (skip the prompt).');
-        $command->addOption('no-mig', null, InputOption::VALUE_NONE, 'Do not run `mig:go -fs`.');
-        $command->addOption('prepare', null, InputOption::VALUE_NONE, 'Run `windwalker prepare` after install (skip the prompt).');
-        $command->addOption('no-prepare', null, InputOption::VALUE_NONE, 'Do not run `windwalker prepare`.');
+        $command->addOption('mig', null, InputOption::VALUE_NEGATABLE, 'Run `mig:go -fs` after install (skip the prompt).');
+        $command->addOption('prepare', null, InputOption::VALUE_NEGATABLE, 'Run `windwalker prepare` after install (skip the prompt).');
         $command->addOption('public', null, InputOption::VALUE_NONE, 'Create a public repository (default private).');
         $command->addOption('skip-github', null, InputOption::VALUE_NONE, 'Only create the local project and commit.');
         $command->addOption(
@@ -148,8 +145,7 @@ class EvaInitCommand implements CommandInterface
         $useDb = ($installerEnv['STARTER_USE_DATABASE'] ?? 'true') === 'true';
 
         // Ask everything up front, then run unattended
-        $runDevInit = !$io->getOption('no-phpstorm')
-            && $this->askYesNo($io, 'phpstorm', 'Open the project in PhpStorm and run `dev:init` (cs-fixer, git hook, agents, MCP)?', true);
+        $runDevInit = $this->askYesNo($io, 'phpstorm', 'Open the project in PhpStorm and run `dev:init` (cs-fixer, git hook, agents, MCP)?', true);
         $devLang = 'zh-TW';
 
         if ($runDevInit) {
@@ -604,12 +600,10 @@ class EvaInitCommand implements CommandInterface
 
     private function askYesNo(IOInterface $io, string $option, string $question, bool $default = false): bool
     {
-        if ($io->getOption($option)) {
-            return true;
-        }
+        $value = $io->getOption($option);
 
-        if ($io->getOption("no-$option")) {
-            return false;
+        if ($value !== null) {
+            return (bool) $value;
         }
 
         if (!$io->isInteractive()) {
