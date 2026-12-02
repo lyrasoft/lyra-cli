@@ -49,6 +49,7 @@ class EvaInitCommand implements CommandInterface
     {
         $command->addArgument('project', InputArgument::OPTIONAL, 'Project (and repository) name.');
         $command->addOption('template', 't', InputOption::VALUE_REQUIRED, 'eva or earth.');
+        $command->addOption('ver', null, InputOption::VALUE_REQUIRED, 'Package version for create-project (e.g. dev-master).');
         $command->addOption('org', null, InputOption::VALUE_REQUIRED, 'GitHub organization.', 'lyrasoft');
         $command->addOption('title', null, InputOption::VALUE_REQUIRED, 'Website name (App Name and checklist issue).');
         $command->addOption('salt', null, InputOption::VALUE_REQUIRED, 'Custom secret (empty to auto generate).', '');
@@ -112,8 +113,19 @@ class EvaInitCommand implements CommandInterface
         }
 
         // 1. Create project
-        $io->writeln("<info>[1/9] composer create-project lyrasoft/$template $project</info>");
-        $process = $this->newProcess(['composer', 'create-project', '--no-interaction', "lyrasoft/$template", $project]);
+        $ver = trim((string) $io->getOption('ver'));
+        $createArgs = ['composer', 'create-project', '--no-interaction', "lyrasoft/$template", $project];
+
+        if ($ver !== '') {
+            $createArgs[] = $ver;
+
+            if (str_starts_with($ver, 'dev-') || str_ends_with($ver, '-dev')) {
+                $createArgs[] = '--stability=dev';
+            }
+        }
+
+        $io->writeln('<info>[1/9] ' . implode(' ', array_slice($createArgs, 1)) . '</info>');
+        $process = $this->newProcess($createArgs);
         $process->setWorkingDirectory($parent);
         $process->setEnv(array_merge($process->getEnv(), $installerEnv));
 
