@@ -253,6 +253,8 @@ class EvaInitCommand implements CommandInterface
             }
         }
 
+        $this->runCsFix($root, $io);
+
         $git = [
             ['git', 'add', '--all'],
             ['git', 'commit', '--no-verify', '-m', 'First commit'],
@@ -510,6 +512,25 @@ class EvaInitCommand implements CommandInterface
     /**
      * Launch PhpStorm and block until it has opened the project (it creates the .idea directory).
      */
+    private function runCsFix(string $root, IOInterface $io): void
+    {
+        $binary = $root . '/vendor/bin/php-cs-fixer';
+
+        if (!is_file($binary)) {
+            $io->writeln('php-cs-fixer is not installed, skipped cs-fix.');
+
+            return;
+        }
+
+        $io->writeln('<info>Run php-cs-fixer before the first commit</info>');
+
+        if ($this->run([PHP_BINARY, $binary, 'fix', '--no-interaction'], $root, $io) === 0) {
+            return;
+        }
+
+        $io->errorStyle()->warning('php-cs-fixer failed, continuing.');
+    }
+
     private function openPhpStorm(string $root, IOInterface $io, int $timeout = 90): bool
     {
         $io->writeln('<info>Opening the project in PhpStorm</info>');
