@@ -56,12 +56,27 @@ class EvaInitCommand implements CommandInterface
         $this->questionTotal -= $count;
     }
 
+    /** @var string[] */
+    private array $answers = [];
+
+    private function recordAnswer(string $question, string $answer): void
+    {
+        $this->answers[] = sprintf('  %s %s', trim($question, ' :?'), $answer);
+    }
+
+    /**
+     * Redraw the screen with the progress bar pinned on top, followed by the answers so far.
+     */
     private function showProgress(IOInterface $io): void
     {
         $total = max($this->questionTotal, 1);
         $step = min(++$this->questionStep, $total);
         $width = 20;
         $filled = (int) round($width * $step / $total);
+
+        if (function_exists('stream_isatty') && stream_isatty(STDOUT)) {
+            echo "\033[2J\033[H";
+        }
 
         $io->writeln(sprintf(
             '<comment>[%s%s] %d%% (%d/%d)</comment>',
@@ -71,6 +86,12 @@ class EvaInitCommand implements CommandInterface
             $step,
             $total
         ));
+
+        foreach ($this->answers as $line) {
+            $io->writeln('<info>' . $line . '</info>');
+        }
+
+        $io->writeln('');
     }
 
     public function __construct(private readonly Application $app) {}
@@ -141,6 +162,18 @@ class EvaInitCommand implements CommandInterface
             return 1;
         }
 
+        $defaultTitle = ucfirst(preg_replace_callback(
+            '/[._-]+([A-Za-z0-9])/',
+            static fn(array $m) => strtoupper($m[1]),
+            $project
+        ));
+        $title = (string) $this->askValue(
+            $io,
+            'title',
+            "Website name (App Name and checklist issue) [$defaultTitle]: ",
+            $defaultTitle
+        );
+
         $template = $this->askChoice($io, 'template', 'Project template?', self::TEMPLATES, 'eva');
 
         if ($template === null) {
@@ -178,17 +211,6 @@ class EvaInitCommand implements CommandInterface
             }
         }
 
-        $defaultTitle = ucfirst(preg_replace_callback(
-            '/[._-]+([A-Za-z0-9])/',
-            static fn(array $m) => strtoupper($m[1]),
-            $project
-        ));
-        $title = (string) $this->askValue(
-            $io,
-            'title',
-            "Website name (App Name and checklist issue) [$defaultTitle]: ",
-            $defaultTitle
-        );
         $useDb = $this->askYesNo($io, 'db', 'Use database?', true);
         $installerEnv = $this->collectInstallerEnv($io, $project, $title, $useDb);
 
@@ -556,7 +578,10 @@ class EvaInitCommand implements CommandInterface
             ? (string) $io->askAndHideAnswer($question)
             : (string) $io->ask($question);
 
-        return $answer !== '' ? $answer : $default;
+        $final = $answer !== '' ? $answer : $default;
+        $this->recordAnswer($question, $hidden ? '********' : (string) $final);
+
+        return $final;
     }
 
     /**
@@ -741,8 +766,10 @@ class EvaInitCommand implements CommandInterface
 
         $this->showProgress($io);
         $answer = strtolower(trim((string) $io->ask($question . ($default ? ' [Y/n]: ' : ' [y/N]: '))));
+        $result = $answer === '' ? $default : in_array($answer, ['y', 'yes'], true);
+        $this->recordAnswer($question, $result ? 'Yes' : 'No');
 
-        return $answer === '' ? $default : in_array($answer, ['y', 'yes'], true);
+        return $result;
     }
 
     private function repoExists(string $full): bool
@@ -766,6 +793,7 @@ class EvaInitCommand implements CommandInterface
             if ($io->isInteractive()) {
                 $this->showProgress($io);
                 $value = $io->askSelect($question, $choices, $default);
+                $this->recordAnswer($question, (string) $value);
             } else {
                 $value = $default;
             }
