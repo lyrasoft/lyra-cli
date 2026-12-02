@@ -20,7 +20,7 @@ return [
     'dev:init' => \Lyrasoft\Cli\Command\Dev\DevInitCommand::class,
 
     // Eva
-    'eva:init' => \Lyrasoft\Cli\Command\Eva\InitCommand::class,
+    'eva:init' => \Lyrasoft\Cli\Command\Eva\EvaInitCommand::class,
 
     // Github
     'github:add-ssh' => \Lyrasoft\Cli\Command\Github\AddSshCommand::class,
