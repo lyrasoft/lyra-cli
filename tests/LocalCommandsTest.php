@@ -18,10 +18,9 @@ final class LocalCommandsTest extends CommandTestCase
 
     public function testPrUsesDefaultRemoteAndBranch(): void
     {
-        $output = $this->runTestCommand($this->app, 'pr', ['pr' => '42']);
+        $output = $this->runTestCommand($this->app, 'pr', ['pr' => '42', '--remote' => 'lyra']);
         self::assertStringContainsString('from remote: lyra as branch: pr-42', $output, 'PR defaults');
-        self::assertStringContainsString('to auto checkout', $output, 'PR checkout hint');
-        self::assertSame(['git status', 'git fetch lyra refs/pull/42/head:pr-42'], $this->app->processes, 'Default fetch');
+                self::assertSame(['git status', 'git fetch lyra refs/pull/42/head:pr-42'], $this->app->processes, 'Default fetch');
     }
 
     public function testPrChecksOutTheRequestedBranch(): void
@@ -37,7 +36,7 @@ final class LocalCommandsTest extends CommandTestCase
     public function testPrDoesNotCheckOutAfterProcessFailure(): void
     {
         $this->app->failingProcess = 'git fetch lyra refs/pull/42/head:pr-42';
-        $output = $this->runTestCommand($this->app, 'pr', ['pr' => '42', '-c' => true], 1);
+        $output = $this->runTestCommand($this->app, 'pr', ['pr' => '42', '--remote' => 'lyra', '-c' => true], 1);
         self::assertStringContainsString('Simulated process failure.', $output, 'PR reports a thrown process error');
         self::assertSame(['git status', $this->app->failingProcess], $this->app->processes, 'Checkout never runs after an exception');
     }

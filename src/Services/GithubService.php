@@ -15,7 +15,11 @@ use Github\AuthMethod;
 use Github\Client;
 use Lyrasoft\Cli\Application;
 use Lyrasoft\Cli\Helper\DevtoolsHelper;
+use Symfony\Component\Console\Question\Question;
+use Symfony\Component\Process\ExecutableFinder;
+use Symfony\Component\Process\Process;
 use Windwalker\Console\IO;
+use Windwalker\Console\IOInterface;
 use Windwalker\Environment\Environment;
 use Windwalker\Filesystem\FileObject;
 use Windwalker\Http\Helper\ResponseHelper;
@@ -63,13 +67,190 @@ class GithubService
      */
     public function getStoredToken(): ?string
     {
-        $tokenFile = $this->tokenFile();
+        $paths = [
+            $this->tokenFile()->getPathname(),
+            dirname($this->tokenFile()->getPathname()) . '/.github.token',
+        ];
 
-        if (is_file($tokenFile->getPathname())) {
-            return trim(file_get_contents($tokenFile->getPathname()));
+        foreach ($paths as $path) {
+            if (is_file($path) && !is_link($path)) {
+                $token = trim((string) file_get_contents($path));
+
+                if ($token !== '') {
+                    return $token;
+                }
+            }
         }
 
         return null;
+    }
+
+    /**
+     * Save token to the token file with owner-only permission.
+     */
+    public function storeToken(string $token): void
+    {
+        $path = $this->tokenFile()->getPathname();
+        $dir = dirname($path);
+
+        if (!is_dir($dir) && !mkdir($dir, 0700, true) && !is_dir($dir)) {
+            throw new \RuntimeException('Cannot create directory: ' . $dir);
+        }
+
+        if (is_link($path)) {
+            throw new \RuntimeException('Cannot write the GitHub token to a symlink: ' . $path);
+        }
+
+        $oldUmask = umask(0077);
+
+        try {
+            $written = file_put_contents($path, $token . "\n");
+        } finally {
+            umask($oldUmask);
+        }
+
+        if ($written === false) {
+            throw new \RuntimeException('Cannot write the GitHub token: ' . $path);
+        }
+
+        if (PHP_OS_FAMILY !== 'Windows') {
+            chmod($path, 0600);
+        }
+    }
+
+    /**
+     * Path of the gh executable, or null when gh is not installed.
+     */
+    public function findGh(): ?string
+    {
+        return (new ExecutableFinder())->find('gh');
+    }
+
+    /**
+     * Whether gh is installed and logged in (optionally with a token via GH_TOKEN).
+     */
+    public function isGhAuthenticated(?string $token = null): bool
+    {
+        if ($this->findGh() === null) {
+            return false;
+        }
+
+        $process = new Process(['gh', 'api', 'user', '--jq', '.login']);
+
+        if ($token !== null) {
+            $process->setEnv(['GH_TOKEN' => $token]);
+        }
+
+        $process->run();
+
+        return $process->isSuccessful();
+    }
+
+    /**
+     * Ask user for a token (hidden input). Returns null when empty.
+     */
+    public function askToken(IOInterface $io): ?string
+    {
+        if (!$io->isInteractive()) {
+            return null;
+        }
+
+        $io->writeln('');
+        $io->writeln(
+            $this->findGh() === null
+                ? '<comment>Tip: install GitHub CLI (https://cli.github.com) and run `gh auth login` to skip this.</comment>'
+                : '<comment>Tip: run `gh auth login` to authenticate GitHub CLI and skip this.</comment>'
+        );
+        $io->writeln('<comment>Or enter a GitHub token below.</comment>');
+
+        $question = new Question('GitHub token (needs repo access, saved to ' . $this->tokenFile()->getPathname() . '): ');
+        $question->setHiddenFallback(false);
+        $token = trim((string) $io->askAndHideAnswer($question));
+
+        if ($token === '') {
+            $io->errorStyle()->error('No GitHub token was provided.');
+
+            return null;
+        }
+
+        return $token;
+    }
+
+    /**
+     * Resolve token from env, then the token file.
+     */
+    public function resolveToken(): ?string
+    {
+        return getenv('GITHUB_TOKEN') ?: getenv('GH_TOKEN') ?: $this->getStoredToken() ?: null;
+    }
+
+    /**
+     * Call GitHub REST API (GET) and return decoded JSON.
+     *
+     * Order: `gh api` -> HTTP with env/stored token -> ask user for a token (and store it when it works).
+     * Returns null if the data cannot be fetched.
+     */
+    public function apiGet(IOInterface $io, string $endpoint): ?array
+    {
+        $endpoint = ltrim($endpoint, '/');
+
+        if ($this->findGh() !== null) {
+            $gh = new Process(['gh', 'api', $endpoint]);
+            $gh->run();
+
+            if ($gh->isSuccessful()) {
+                $data = json_decode($gh->getOutput(), true);
+
+                if (is_array($data)) {
+                    return $data;
+                }
+            }
+        }
+
+        $token = $this->resolveToken();
+        $newToken = null;
+
+        while (true) {
+            $headers = ['User-Agent' => 'lyra-cli', 'Accept' => 'application/vnd.github+json'];
+
+            if ($token) {
+                $headers['Authorization'] = 'Bearer ' . $token;
+            }
+
+            $res = (new \GuzzleHttp\Client(['http_errors' => false, 'headers' => $headers]))
+                ->get('https://api.github.com/' . $endpoint);
+
+            $data = json_decode((string) $res->getBody(), true);
+
+            if ($res->getStatusCode() === 200 && is_array($data)) {
+                if ($newToken !== null) {
+                    $this->storeToken($newToken);
+                    $io->writeln('<info>Saved</info> GitHub token to ' . $this->tokenFile()->getPathname());
+                }
+
+                return $data;
+            }
+
+            $io->writeln(
+                sprintf(
+                    '<comment>GitHub API error (%d): %s</comment>',
+                    $res->getStatusCode(),
+                    $data['message'] ?? 'Unknown error'
+                )
+            );
+
+            if (!$io->isInteractive() || !in_array($res->getStatusCode(), [401, 403, 404], true)) {
+                return null;
+            }
+
+            $newToken = $this->askToken($io);
+
+            if ($newToken === null) {
+                return null;
+            }
+
+            $token = $newToken;
+        }
     }
 
     /**
@@ -85,11 +266,9 @@ class GithubService
      */
     public function generateToken(IO $io): string
     {
-        $tokenFile = $this->tokenFile();
-
         $token = $this->deviceAuth($io);
 
-        file_put_contents($tokenFile->getPathname(), $token);
+        $this->storeToken($token);
 
         return $token;
     }

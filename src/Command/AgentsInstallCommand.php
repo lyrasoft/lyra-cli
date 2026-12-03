@@ -17,14 +17,13 @@ use JsonException;
 use Lyrasoft\Cli\Download\BlobDownloaderInterface;
 use Lyrasoft\Cli\Download\GhBlobDownloader;
 use Lyrasoft\Cli\Download\HttpBlobDownloader;
+use Lyrasoft\Cli\Services\GithubService;
 use Psr\Http\Message\ResponseInterface;
 use RuntimeException;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputArgument;
 use Symfony\Component\Console\Input\InputOption;
-use Symfony\Component\Console\Question\Question;
 use Symfony\Component\Process\Exception\ExceptionInterface as ProcessExceptionInterface;
-use Symfony\Component\Process\ExecutableFinder;
 use Symfony\Component\Process\Process;
 use Windwalker\Console\CommandInterface;
 use Windwalker\Console\CommandWrapper;
@@ -34,6 +33,8 @@ use Windwalker\Filesystem\Filesystem;
 #[CommandWrapper(description: 'Install agents instructions and skills into the current project.')]
 class AgentsInstallCommand implements CommandInterface
 {
+    public function __construct(protected GithubService $github) {}
+
     public function configure(Command $command): void
     {
         $command->addArgument(
@@ -77,7 +78,7 @@ class AgentsInstallCommand implements CommandInterface
             'token',
             null,
             InputOption::VALUE_REQUIRED,
-            'GitHub token for private repos or rate limits. Defaults to env GITHUB_TOKEN or ~/.lyra/.github.token; '
+            'GitHub token for private repos or rate limits. Defaults to env GITHUB_TOKEN or ~/.lyra/github-token; '
             . 'invalid tokens prompt for a replacement.',
         );
         $command->addOption(
@@ -196,7 +197,7 @@ class AgentsInstallCommand implements CommandInterface
 
     protected function findGithubCli(): ?string
     {
-        return (new ExecutableFinder())->find('gh');
+        return $this->github->findGh();
     }
 
     protected function ghApi(IOInterface $io, string $gh, string $endpoint): ?string
@@ -234,7 +235,7 @@ class AgentsInstallCommand implements CommandInterface
     protected function getHttpClient(IOInterface $io, ?Client &$http): Client
     {
         if ($http === null) {
-            $token = $io->getOption('token') ?: getenv('GITHUB_TOKEN') ?: $this->readCachedToken();
+            $token = $io->getOption('token') ?: $this->github->resolveToken();
             $http = $this->createHttpClient($token);
         }
 
@@ -298,7 +299,7 @@ class AgentsInstallCommand implements CommandInterface
             if ($treeResponse->getStatusCode() === 401) {
                 if ($attempt === 0 && $io->isInteractive()) {
                     $io->errorStyle()->warning('GitHub token is invalid or expired.');
-                    $newToken = $this->askForToken($io);
+                    $newToken = $this->github->askToken($io);
 
                     if ($newToken === null) {
                         return null;
@@ -321,7 +322,7 @@ class AgentsInstallCommand implements CommandInterface
                 if ($attempt === 0 && $io->isInteractive()
                     && $io->askConfirmation('Provide a GitHub token and retry? [y/N] ', false)
                 ) {
-                    $newToken = $this->askForToken($io);
+                    $newToken = $this->github->askToken($io);
 
                     if ($newToken === null) {
                         return null;
@@ -354,8 +355,8 @@ class AgentsInstallCommand implements CommandInterface
         }
 
         if ($cacheToken && $newToken !== null) {
-            $this->cacheToken($newToken);
-            $io->writeln('<info>Cached</info> GitHub token in ~/.lyra/.github.token.');
+            $this->github->storeToken($newToken);
+            $io->writeln('<info>Saved</info> GitHub token to ' . $this->github->tokenFile()->getPathname());
         }
 
         $skipped = 0;
@@ -485,105 +486,6 @@ class AgentsInstallCommand implements CommandInterface
         return $response->getHeaderLine('X-RateLimit-Remaining') === '0'
             || (is_array($body) && is_string($body['message'] ?? null)
                 && stripos($body['message'], 'rate limit') !== false);
-    }
-
-    protected function tokenCachePath(): string
-    {
-        $home = null;
-
-        $homeCandidates = [
-            $_SERVER['HOME'] ?? null,
-            $_SERVER['USERPROFILE'] ?? null,
-            getenv('HOME'),
-            getenv('USERPROFILE'),
-        ];
-
-        foreach ($homeCandidates as $candidate) {
-            if (is_string($candidate) && $candidate !== '') {
-                $home = $candidate;
-
-                break;
-            }
-        }
-
-        if ($home === null) {
-            throw new RuntimeException('Cannot determine the user home directory for the GitHub token cache.');
-        }
-
-        return rtrim($home, '/\\') . DIRECTORY_SEPARATOR . '.lyra' . DIRECTORY_SEPARATOR . '.github.token';
-    }
-
-    protected function askForToken(IOInterface $io): ?string
-    {
-        $question = new Question('GitHub token: ');
-        $question->setHiddenFallback(false);
-        $token = trim((string) $io->askAndHideAnswer($question));
-
-        if ($token === '') {
-            $io->errorStyle()->error('No GitHub token was provided.');
-
-            return null;
-        }
-
-        return $token;
-    }
-
-    protected function readCachedToken(): ?string
-    {
-        $path = $this->tokenCachePath();
-
-        if (!file_exists($path) && !is_link($path)) {
-            return null;
-        }
-
-        if (is_link($path) || !is_file($path) || !is_readable($path)) {
-            throw new RuntimeException('Cannot read the cached GitHub token: ' . $path);
-        }
-
-        $token = file_get_contents($path);
-
-        if ($token === false || trim($token) === '') {
-            throw new RuntimeException('Cannot read the cached GitHub token: ' . $path);
-        }
-
-        return trim($token);
-    }
-
-    protected function cacheToken(string $token): void
-    {
-        $path = $this->tokenCachePath();
-        $directory = dirname($path);
-
-        if (!is_dir($directory) && !mkdir($directory, 0700, true) && !is_dir($directory)) {
-            throw new RuntimeException('Cannot create token cache directory: ' . $directory);
-        }
-
-        if (is_link($path) || (file_exists($path) && !is_file($path))) {
-            throw new RuntimeException('Cannot write the cached GitHub token: ' . $path);
-        }
-
-        $oldUmask = umask(0077);
-        try {
-            $file = fopen($path, 'c+b');
-        } finally {
-            umask($oldUmask);
-        }
-
-        if ($file === false) {
-            throw new RuntimeException('Cannot write the cached GitHub token: ' . $path);
-        }
-
-        try {
-            if (PHP_OS_FAMILY !== 'Windows' && !chmod($path, 0600)) {
-                throw new RuntimeException('Cannot restrict permissions on the cached GitHub token: ' . $path);
-            }
-
-            if (!ftruncate($file, 0) || fwrite($file, $token . "\n") !== strlen($token) + 1 || !fflush($file)) {
-                throw new RuntimeException('Cannot write the cached GitHub token: ' . $path);
-            }
-        } finally {
-            fclose($file);
-        }
     }
 
     /**

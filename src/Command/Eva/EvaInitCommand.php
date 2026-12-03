@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Lyrasoft\Cli\Command\Eva;
 
 use Lyrasoft\Cli\Application;
+use Lyrasoft\Cli\Services\GithubService;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputArgument;
 use Symfony\Component\Console\Input\InputOption;
@@ -94,7 +95,7 @@ class EvaInitCommand implements CommandInterface
         $io->writeln('');
     }
 
-    public function __construct(private readonly Application $app) {}
+    public function __construct(private readonly Application $app, private readonly GithubService $github) {}
 
     public function configure(Command $command): void
     {
@@ -123,7 +124,7 @@ class EvaInitCommand implements CommandInterface
             'token',
             null,
             InputOption::VALUE_REQUIRED,
-            'GitHub token used when gh is not logged in (also GH_TOKEN, GITHUB_TOKEN, ~/.lyra/.github.token).'
+            'GitHub token used when gh is not logged in (also GH_TOKEN, GITHUB_TOKEN, ~/.lyra/github-token).'
         );
         $command->addOption('dir', null, InputOption::VALUE_REQUIRED, 'Parent directory (default: cwd).');
     }
@@ -826,8 +827,7 @@ class EvaInitCommand implements CommandInterface
             $io->getOption('token'),
             getenv('GH_TOKEN') ?: null,
             getenv('GITHUB_TOKEN') ?: null,
-            $this->readTokenFile('.github.token'),
-            $this->readTokenFile('github-token'),
+            $this->github->getStoredToken(),
         ];
 
         foreach (array_filter($candidates) as $token) {
@@ -846,9 +846,9 @@ class EvaInitCommand implements CommandInterface
             return false;
         }
 
-        $this->ghToken = trim((string) $io->askAndHideAnswer('GitHub token: '));
+        $this->ghToken = $this->github->askToken($io);
 
-        if ($this->ghToken === '' || !$this->isGhAuthenticated()) {
+        if ($this->ghToken === null || !$this->isGhAuthenticated()) {
             $this->ghToken = null;
             $io->errorStyle()->error('The GitHub token is empty or invalid.');
 
@@ -860,24 +860,7 @@ class EvaInitCommand implements CommandInterface
 
     private function isGhAuthenticated(): bool
     {
-        $process = $this->newProcess(['gh', 'api', 'user', '--jq', '.login']);
-        $process->run();
-
-        return $process->isSuccessful();
-    }
-
-    private function readTokenFile(string $name): ?string
-    {
-        $home = getenv('HOME') ?: getenv('USERPROFILE');
-        $path = $home ? rtrim($home, '/\\') . '/.lyra/' . $name : null;
-
-        if ($path === null || !is_file($path)) {
-            return null;
-        }
-
-        $token = trim((string) file_get_contents($path));
-
-        return $token !== '' ? $token : null;
+        return $this->github->isGhAuthenticated($this->ghToken);
     }
 
     private function newProcess(array $command): Process

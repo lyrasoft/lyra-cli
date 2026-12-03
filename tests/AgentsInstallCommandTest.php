@@ -14,8 +14,20 @@ use PHPUnit\Framework\Assert;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Output\BufferedOutput;
+use Lyrasoft\Cli\Services\GithubService;
 use Windwalker\Console\IO;
+use Windwalker\Filesystem\FileObject;
 use Windwalker\Console\IOInterface;
+
+class TestGithubService extends GithubService
+{
+    public function __construct(private string $path) {}
+
+    public function tokenFile(): FileObject
+    {
+        return new FileObject($this->path);
+    }
+}
 
 class TestAgentsInstallCommand extends AgentsInstallCommand
 {
@@ -26,8 +38,9 @@ class TestAgentsInstallCommand extends AgentsInstallCommand
     public ?string $gh = null;
     private MockHandler $responses;
 
-    public function __construct(array $responses, private string $cachePath)
+    public function __construct(array $responses, string $cachePath)
     {
+        parent::__construct(new TestGithubService($cachePath));
         $this->responses = new MockHandler($responses);
     }
 
@@ -42,11 +55,6 @@ class TestAgentsInstallCommand extends AgentsInstallCommand
             'http_errors' => false,
             'headers' => $token ? ['Authorization' => 'Bearer ' . $token] : [],
         ]);
-    }
-
-    protected function tokenCachePath(): string
-    {
-        return $this->cachePath;
     }
 
     protected function findGithubCli(): ?string
@@ -121,6 +129,11 @@ class TestAgentsIO extends IO
 
 class ProcessTestAgentsInstallCommand extends AgentsInstallCommand
 {
+    public function __construct()
+    {
+        parent::__construct(new TestGithubService(sys_get_temp_dir() . '/lyra-test-token'));
+    }
+
     protected function findGithubCli(): ?string
     {
         return PHP_BINARY;
@@ -142,18 +155,6 @@ class ProcessTestAgentsInstallCommand extends AgentsInstallCommand
     protected function getHttpClient(IOInterface $io, ?Client &$http): Client
     {
         return $http ??= $this->createHttpClient(null);
-    }
-}
-
-/**
- * Exposes token cache path resolution for isolated home-directory tests.
- * Remove when the command no longer owns this cache path.
- */
-class TokenPathAgentsInstallCommand extends AgentsInstallCommand
-{
-    public function getTokenCachePath(): string
-    {
-        return $this->tokenCachePath();
     }
 }
 
@@ -184,25 +185,20 @@ final class AgentsInstallCommandTest extends CommandTestCase
         $this->filesystem->dumpFile($this->cache, "test-token\n");
     }
 
-    public function testUsesGithubTokenCacheInUserLyraDirectory(): void
+    public function testSharedServiceUsesUnifiedTokenFileAndReadsLegacy(): void
     {
-        $hadHome = array_key_exists('HOME', $_SERVER);
-        $home = $_SERVER['HOME'] ?? null;
-        $_SERVER['HOME'] = $this->directory;
+        $service = new class ($this->directory . '/.lyra/github-token') extends TestGithubService {
+        };
 
-        try {
-            $path = (new TokenPathAgentsInstallCommand())->getTokenCachePath();
+        $this->filesystem->dumpFile($this->directory . '/.lyra/.github.token', "legacy\n");
+        self::assertSame('legacy', $service->getStoredToken(), 'Legacy token file is still read');
 
-            self::assertSame(
-                $this->directory . DIRECTORY_SEPARATOR . '.lyra' . DIRECTORY_SEPARATOR . '.github.token',
-                $path
-            );
-        } finally {
-            if ($hadHome) {
-                $_SERVER['HOME'] = $home;
-            } else {
-                unset($_SERVER['HOME']);
-            }
+        $service->storeToken('fresh');
+        self::assertSame("fresh\n", file_get_contents($this->directory . '/.lyra/github-token'));
+        self::assertSame('fresh', $service->getStoredToken(), 'Unified file wins');
+
+        if (PHP_OS_FAMILY !== 'Windows') {
+            self::assertSame(0600, fileperms($this->directory . '/.lyra/github-token') & 0777);
         }
     }
 
