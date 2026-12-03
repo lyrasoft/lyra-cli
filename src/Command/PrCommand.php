@@ -200,11 +200,54 @@ class PrCommand implements CommandInterface
             );
         }
 
+        // Laravel Prompts does not support Windows, use the Symfony-based select instead.
+        if (PHP_OS_FAMILY === 'Windows') {
+            return $this->selectPrPaged($io, $repo, $options);
+        }
+
         return (string) select(
             label: 'Select PR of ' . $repo,
             options: $options,
             scroll: 10
         );
+    }
+
+    /**
+     * Numbered select with paging: enter "<" or ">" to switch pages.
+     *
+     * @param  array<int, string>  $options
+     */
+    private function selectPrPaged(IOInterface $io, string $repo, array $options): string
+    {
+        $perPage = 10;
+        $pages = (int) ceil(count($options) / $perPage);
+        $page = 0;
+
+        while (true) {
+            $choices = array_slice($options, $page * $perPage, $perPage, true);
+
+            if ($page > 0) {
+                $choices['<'] = '< Previous page';
+            }
+
+            if ($page < $pages - 1) {
+                $choices['>'] = '> Next page';
+            }
+
+            $answer = (string) $io->askSelect(
+                sprintf('Select PR of %s (page %d/%d):', $repo, $page + 1, $pages),
+                $choices,
+                (string) array_key_first($choices)
+            );
+
+            if ($answer === '>') {
+                $page++;
+            } elseif ($answer === '<') {
+                $page--;
+            } else {
+                return $answer;
+            }
+        }
     }
 
     private function fetchPrsFromGit(string $remote): array

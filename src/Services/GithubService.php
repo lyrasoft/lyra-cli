@@ -165,6 +165,7 @@ class GithubService
 
         $question = new Question('GitHub token (needs repo access, saved to ' . $this->tokenFile()->getPathname() . '): ');
         $question->setHiddenFallback(false);
+
         $token = trim((string) $io->askAndHideAnswer($question));
 
         if ($token === '') {
