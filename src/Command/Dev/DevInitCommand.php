@@ -78,48 +78,50 @@ class DevInitCommand implements CommandInterface
             return 1;
         }
 
-        $language = $io->getOption('agents') === 'no' ? self::DEFAULT_LANGUAGE : $this->chooseLanguage($io);
-
         $supportsProjectSetup = $this->devInit->isVersionAtLeast($project['version'], 4, 2);
 
-        if ($supportsProjectSetup) {
-            if (
-                $this->choose($io, 'cs-fixer', 'Install and configure PHP CS Fixer?')
-                && $this->devInit->runLyraCommand($root, ['pstorm:cs-fixer'], $io) !== 0
-            ) {
-                return 1;
-            }
+        // Ask every question first, then run all actions.
+        $installed = $this->devInit->detectInstalled($root, $this->devInit->detectShell());
 
-            if (
-                $this->choose($io, 'git-hook', 'Register the project pre-commit hook?')
-                && $this->devInit->registerGitHook($root, $io) !== 0
-            ) {
-                return 1;
-            }
+        $csFixer = false;
+        $gitHook = false;
+
+        if ($supportsProjectSetup) {
+            $csFixer = $this->choose($io, 'cs-fixer', 'Install and configure PHP CS Fixer?', $installed['cs-fixer']);
+            $gitHook = $this->choose($io, 'git-hook', 'Register the project pre-commit hook?', $installed['git-hook']);
         } else {
             $io->writeln('Windwalker 4.1 or earlier detected; skipping PHP CS Fixer and pre-commit setup.');
         }
 
+        $agents = $this->choose($io, 'agents', 'Install team agent instructions and skills?', $installed['agents']);
+        $language = $agents ? $this->chooseLanguage($io) : self::DEFAULT_LANGUAGE;
+        $mcp = $this->choose($io, 'mcp', 'Install the Windwalker documentation MCP server?', $installed['mcp']);
+        $autoComplete = $this->choose(
+            $io,
+            'auto-complete',
+            'Install Windwalker shell auto-completion?',
+            $installed['auto-complete']
+        );
+
         $useWindwalkerAgents = $supportsProjectSetup && $project['agentsInstalled'];
 
-        if (
-            $this->choose($io, 'agents', 'Install team agent instructions and skills?')
-            && $this->installAgents($root, $useWindwalkerAgents, $language, $io) !== 0
-        ) {
+        if ($csFixer && $this->devInit->runLyraCommand($root, ['pstorm:cs-fixer'], $io) !== 0) {
             return 1;
         }
 
-        if (
-            $this->choose($io, 'mcp', 'Install the Windwalker documentation MCP server?')
-            && $this->installMcp($root, $useWindwalkerAgents, $io) !== 0
-        ) {
+        if ($gitHook && $this->devInit->registerGitHook($root, $io) !== 0) {
             return 1;
         }
 
-        if (
-            $this->choose($io, 'auto-complete', 'Install Windwalker shell auto-completion?')
-            && $this->installAutoComplete($root, $io) !== 0
-        ) {
+        if ($agents && $this->installAgents($root, $useWindwalkerAgents, $language, $io) !== 0) {
+            return 1;
+        }
+
+        if ($mcp && $this->installMcp($root, $useWindwalkerAgents, $io) !== 0) {
+            return 1;
+        }
+
+        if ($autoComplete && $this->installAutoComplete($root, $io) !== 0) {
             return 1;
         }
 
@@ -167,7 +169,7 @@ class DevInitCommand implements CommandInterface
         return $this->devInit->runWindwalkerCommand($root, ['auto-complete', '--shell-type=' . $shell], $io);
     }
 
-    private function choose(IOInterface $io, string $option, string $question): bool
+    private function choose(IOInterface $io, string $option, string $question, bool $installed = false): bool
     {
         $choice = $io->getOption($option);
 
@@ -179,7 +181,15 @@ class DevInitCommand implements CommandInterface
             return false;
         }
 
-        return $io->askSelect($question, ['yes' => 'Yes', 'no' => 'No'], 'no') === 'yes';
+        if ($installed) {
+            $question = $question . ' (Already installed. Reinstall?)';
+        }
+
+        return $io->askSelect(
+            $question,
+            ['yes' => 'Yes', 'no' => 'No'],
+            $installed ? 'no' : 'yes'
+        ) === 'yes';
     }
 
     private function chooseLanguage(IOInterface $io): string

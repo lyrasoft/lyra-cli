@@ -97,6 +97,51 @@ class DevInitFacade
         ];
     }
 
+    /**
+     * Best-effort detection of setup steps that were already applied.
+     *
+     * @return  array{cs-fixer: bool, git-hook: bool, agents: bool, mcp: bool, auto-complete: bool}
+     */
+    public function detectInstalled(string $root, ?string $shell = null): array
+    {
+        $home = (string) ($_SERVER['HOME'] ?? getenv('HOME') ?: '');
+
+        return [
+            'cs-fixer' => is_file($root . '/vendor/bin/php-cs-fixer')
+                && (is_file($root . '/.php-cs-fixer.php') || is_file($root . '/.php-cs-fixer.dist.php')),
+            'git-hook' => $this->fileContains($root . '/.git/config', '.githooks'),
+            'agents' => is_dir($root . '/.agents'),
+            'mcp' => $this->fileContains($root . '/.mcp.json', 'windwalker-docs')
+                || $this->fileContains($root . '/.github/mcp.json', 'windwalker-docs'),
+            'auto-complete' => $home !== '' && $shell !== null
+                && is_file($home . '/.windwalker_completion_' . $shell)
+                && $this->fileContains(
+                    $this->completionProfile($home, $shell),
+                    '.windwalker_completion_' . $shell
+                ),
+        ];
+    }
+
+    private function completionProfile(string $home, string $shell): string
+    {
+        if ($shell === 'zsh') {
+            return $home . '/.zshrc';
+        }
+
+        return is_file($home . '/.bash_profile') ? $home . '/.bash_profile' : $home . '/.bashrc';
+    }
+
+    private function fileContains(string $path, string $needle): bool
+    {
+        if (!is_file($path)) {
+            return false;
+        }
+
+        $contents = file_get_contents($path);
+
+        return $contents !== false && str_contains($contents, $needle);
+    }
+
     public function isVersionAtLeast(string $version, int $major, int $minor): bool
     {
         if (preg_match('/^v?(\d+)\.x(?:-dev)?$/i', $version, $matches)) {

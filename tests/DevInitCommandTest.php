@@ -64,6 +64,13 @@ class TestDevInitFacade extends DevInitFacade
 
         return $this->result;
     }
+
+    public array $installedOverride = ['auto-complete' => false];
+
+    public function detectInstalled(string $root, ?string $shell = null): array
+    {
+        return $this->installedOverride + parent::detectInstalled($root, $shell);
+    }
 }
 
 class TestDevInitIO extends IO
@@ -231,14 +238,14 @@ final class DevInitCommandTest extends TestCase
             $service->calls = [];
             [$status, , $io] = runDevInit(
                 $service,
-                [],
-                ['en', 'no', 'no', 'yes', 'yes', 'no'],
+                ['--agents' => 'yes'],
+                ['no', 'no', 'en', 'yes', 'no'],
                 true
             );
             checkDevInit($status === 0, 'Interactive setup should complete.');
             checkDevInit(
-                array_column($io->questions, 2) === ['zh-TW', 'no', 'no', 'no', 'no', 'no'],
-                'Every interactive question should have the documented safe default.'
+                array_column($io->questions, 2) === ['yes', 'yes', 'zh-TW', 'yes', 'yes'],
+                'Every interactive question should default to yes when not installed.'
             );
             checkDevInit(
                 $service->calls === [
@@ -249,10 +256,25 @@ final class DevInitCommandTest extends TestCase
             );
 
             $service->calls = [];
+            file_put_contents($directory . '/.mcp.json', '{"mcpServers":{"windwalker-docs":{}}}');
+            [$status, , $io] = runDevInit(
+                $service,
+                ['--cs-fixer' => 'no', '--git-hook' => 'no', '--agents' => 'no'],
+                ['no', 'no'],
+                true
+            );
+            checkDevInit(
+                $status === 0 && $service->calls === []
+                && str_ends_with($io->questions[0][0] ?? '', '(Already installed. Reinstall?)'),
+                'Already installed steps should be labelled as a reinstall and default to no.'
+            );
+            unlink($directory . '/.mcp.json');
+
+            $service->calls = [];
             [$status, $output] = runDevInit(
                 $service,
                 ['--agents' => 'yes', '--mcp' => 'yes'],
-                [null, 'no', 'no', 'no'],
+                ['no', 'no', null, 'no'],
                 true
             );
             checkDevInit(
