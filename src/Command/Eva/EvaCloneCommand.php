@@ -62,6 +62,13 @@ class EvaCloneCommand implements CommandInterface
         $parent = (string) ($io->getOption('dir') ?: getcwd());
         $root = $parent . DIRECTORY_SEPARATOR . $name;
 
+        $repoName = (string) preg_replace('#^.*github\.com[:/]|\.git$#', '', $cloneUrl);
+
+        $this->setBanner($io, sprintf('You are cloning "%s"', $repoName), [
+            'Branch' => (string) $io->getOption('branch') ?: '(default)',
+            'Target' => $root,
+        ]);
+
         if (file_exists($root)) {
             $io->errorStyle()->error("Directory already exists: $root");
 
@@ -106,8 +113,13 @@ class EvaCloneCommand implements CommandInterface
             true
         );
         $devLang = 'zh-TW';
+        $agentsInstalled = $runDevInit
+            && $this->fetchRemoteFile($cloneUrl, (string) $io->getOption('branch'), '.agents/main.instructions.md') !== null;
 
-        if ($runDevInit) {
+        if ($runDevInit && $agentsInstalled) {
+            $io->writeln('<comment>Agents already installed in the repository, skip the agents language question.</comment>');
+            $this->skipQuestions(1);
+        } elseif ($runDevInit) {
             $devLang = (string) $this->askChoice(
                 $io,
                 'lang',
@@ -169,7 +181,7 @@ class EvaCloneCommand implements CommandInterface
             if ($this->openPhpStorm($root, $io)) {
                 $devInit = [
                     PHP_BINARY, LYRA_ROOT . '/lyra', '--no-interaction', 'dev:init',
-                    '--cs-fixer=yes', '--git-hook=yes', '--agents=yes', '--mcp=yes', '--lang=' . $devLang,
+                    '--cs-fixer=yes', '--git-hook=yes', '--agents=' . ($agentsInstalled ? 'no' : 'yes'), '--mcp=yes', '--lang=' . $devLang,
                 ];
 
                 if ($this->run($devInit, $root, $io) === 0) {

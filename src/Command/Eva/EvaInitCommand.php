@@ -81,6 +81,11 @@ class EvaInitCommand implements CommandInterface
         $parent = (string) ($io->getOption('dir') ?: getcwd());
         $root = $parent . DIRECTORY_SEPARATOR . $project;
 
+        $this->setBanner($io, sprintf('You are creating a new project "%s"', $project), [
+            'Project' => $project,
+            'Target' => $root,
+        ]);
+
         if (file_exists($root)) {
             $io->errorStyle()->error("Directory already exists: $root");
 

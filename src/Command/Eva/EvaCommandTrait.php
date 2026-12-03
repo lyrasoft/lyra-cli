@@ -40,6 +40,44 @@ trait EvaCommandTrait
     /** @var string[] */
     protected array $answers = [];
 
+    protected string $bannerTitle = '';
+
+    /** @var array<string, string> */
+    protected array $bannerInfo = [];
+
+    /**
+     * @param  array<string, string>  $info  label => value
+     */
+    protected function setBanner(IOInterface $io, string $title, array $info = []): void
+    {
+        $this->bannerTitle = $title;
+        $this->bannerInfo = $info;
+        $this->renderBanner($io);
+    }
+
+    protected function renderBanner(IOInterface $io): void
+    {
+        if ($this->bannerTitle === '') {
+            return;
+        }
+
+        $labelWidth = $this->bannerInfo === [] ? 0 : max(array_map('mb_strlen', array_keys($this->bannerInfo)));
+
+        $io->writeln('');
+        $io->writeln('<fg=yellow;options=bold>▌ ' . $this->bannerTitle . '</>');
+        $io->writeln('<fg=yellow>' . str_repeat('─', 48) . '</>');
+
+        foreach ($this->bannerInfo as $label => $value) {
+            $io->writeln(sprintf(
+                '<fg=white>%s</>  <fg=bright-white;options=bold>%s</>',
+                str_pad($label, $labelWidth),
+                $value
+            ));
+        }
+
+        $io->writeln('');
+    }
+
     protected function recordAnswer(string $question, string $answer): void
     {
         $this->answers[] = sprintf('  %s %s', trim($question, ' :?'), $answer);
@@ -58,6 +96,8 @@ trait EvaCommandTrait
         if (function_exists('stream_isatty') && stream_isatty(STDOUT)) {
             echo "\033[2J\033[H";
         }
+
+        $this->renderBanner($io);
 
         $io->writeln(sprintf(
             '<comment>[%s%s] %d%% (%d/%d)</comment>',
