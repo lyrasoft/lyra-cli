@@ -16,7 +16,7 @@ use Windwalker\Console\IOInterface;
 #[CommandWrapper(description: 'Initialize team development tools in a Windwalker project.')]
 class DevInitCommand implements CommandInterface
 {
-    private const SETUP_OPTIONS = ['cs-fixer', 'git-hook', 'agents', 'mcp', 'auto-complete', 'prepare'];
+    private const SETUP_OPTIONS = ['cs-fixer', 'git-hook', 'agents', 'mcp', 'auto-complete', 'prepare', 'agents-package'];
 
     private const LANGUAGE_CHOICES = ['zh-TW' => '繁體中文 (zh-TW)', 'en' => 'English (en)'];
 
@@ -107,6 +107,16 @@ class DevInitCommand implements CommandInterface
             && $this->choose($io, 'prepare', 'Run "windwalker run prepare" to install frontend dependencies?');
 
         $useWindwalkerAgents = $supportsProjectSetup && $project['agentsInstalled'];
+        $agentsPackage = $supportsProjectSetup && !$useWindwalkerAgents && ($agents || $mcp)
+            && $this->choose($io, 'agents-package', 'Install the lyrasoft/agents package?');
+
+        if ($agentsPackage) {
+            if ($this->devInit->installAgentsPackage($root, $io) !== 0) {
+                return 1;
+            }
+
+            $useWindwalkerAgents = true;
+        }
 
         if ($csFixer && $this->devInit->runLyraCommand($root, ['pstorm:cs-fixer'], $io) !== 0) {
             return 1;

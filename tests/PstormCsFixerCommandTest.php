@@ -38,6 +38,11 @@ class TestCsFixerConfigurator extends PstormCsFixerConfigurator
 
         return '';
     }
+
+    protected function downloadGitHook(): string
+    {
+        return "#!/usr/bin/env bash\nexit 0\n";
+    }
 }
 
 final class PstormCsFixerCommandTest extends CommandTestCase

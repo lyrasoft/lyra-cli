@@ -11,6 +11,8 @@ class PstormCsFixerConfigurator
 {
     private const PACKAGE = 'friendsofphp/php-cs-fixer';
 
+    private const GIT_HOOK_URL = 'https://raw.githubusercontent.com/lyrasoft/earth/master/.githooks/pre-commit';
+
     public function __construct(private readonly Application $app) {}
 
     public function setup(string $project): string
@@ -32,7 +34,9 @@ class PstormCsFixerConfigurator
 
         $toolPath = $this->ensureBinary($project);
         $ruleset = $this->ensureRuleset($project);
-
+        $this->ensureGitHook($project);
+        $this->ensureComposerScripts($project);
+        $this->ensureGitignore($project);
         $fixer = $this->namedChild($php, 'component', 'name', 'PhpCSFixer');
         $toolSettings = $fixer->phpcsfixer_settings[0] ?? $fixer->addChild('phpcsfixer_settings');
         $configuration = $toolSettings->PhpCSFixerConfiguration[0]
@@ -121,6 +125,88 @@ class PstormCsFixerConfigurator
         $process->mustRun($showOutput ? $this->app->getProcessOutputCallback() : null);
 
         return $process->getOutput();
+    }
+
+    private function ensureGitignore(string $project): void
+    {
+        $file = $project . '/.gitignore';
+        $contents = is_file($file) ? (string) file_get_contents($file) : '';
+
+        foreach (preg_split('/\R/', $contents) as $line) {
+            if (in_array(trim($line), ['.php-cs-fixer.cache', '/.php-cs-fixer.cache'], true)) {
+                return;
+            }
+        }
+
+        $separator = $contents !== '' && !str_ends_with($contents, "\n") ? "\n" : '';
+        file_put_contents($file, $contents . $separator . ".php-cs-fixer.cache\n");
+    }
+
+    private function ensureComposerScripts(string $project): void
+    {
+        $file = $project . '/composer.json';
+
+        if (!is_file($file)) {
+            return;
+        }
+
+        $json = json_decode(file_get_contents($file), true);
+
+        if (!is_array($json)) {
+            return;
+        }
+
+        $defaults = [
+            'cs-check' => '@php vendor/bin/php-cs-fixer check --diff',
+            'cs-fix' => '@php vendor/bin/php-cs-fixer fix',
+            'prepare-hooks' => 'git config core.hooksPath .githooks',
+        ];
+        $changed = false;
+
+        foreach ($defaults as $name => $command) {
+            if (!isset($json['scripts'][$name])) {
+                $json['scripts'][$name] = $command;
+                $changed = true;
+            }
+        }
+
+        if ($changed) {
+            file_put_contents(
+                $file,
+                json_encode($json, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) . "\n"
+            );
+        }
+    }
+
+    private function ensureGitHook(string $project): void
+    {
+        $hook = $project . '/.githooks/pre-commit';
+
+        if (is_file($hook)) {
+            return;
+        }
+
+        $contents = $this->downloadGitHook();
+
+        if (!str_starts_with($contents, '#!')) {
+            throw new \RuntimeException('Downloaded .githooks/pre-commit is invalid.');
+        }
+
+        Filesystem::write($hook, $contents);
+        chmod($hook, 0755);
+    }
+
+    protected function downloadGitHook(): string
+    {
+        $contents = @file_get_contents(
+            self::GIT_HOOK_URL,
+            false,
+            stream_context_create(['http' => ['timeout' => 15]])
+        );
+
+        return is_string($contents)
+            ? $contents
+            : throw new \RuntimeException('Cannot download .githooks/pre-commit from ' . self::GIT_HOOK_URL);
     }
 
     private function ensureRuleset(string $project): string

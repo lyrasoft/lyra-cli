@@ -177,6 +177,15 @@ class DevInitFacade
         return $this->runProcess([PHP_BINARY, $script, '--no-interaction', ...$arguments], $root, $io);
     }
 
+    public function installAgentsPackage(string $root, IOInterface $io): int
+    {
+        return $this->runProcess(
+            ['composer', '--no-interaction', 'require', '--dev', 'lyrasoft/agents'],
+            $root,
+            $io
+        );
+    }
+
     /**
      * @return  'zsh'|'bash'|null
      */

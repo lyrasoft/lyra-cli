@@ -18,6 +18,7 @@ class TestDevInitFacade extends DevInitFacade
     public int $result = 0;
 
     public ?string $shell = 'zsh';
+    public int $toolkitInstalls = 0;
 
     public function __construct() {}
 
@@ -43,7 +44,20 @@ class TestDevInitFacade extends DevInitFacade
         array $arguments,
         \Windwalker\Console\IOInterface $io
     ): int {
+        if ($arguments[0] === 'pkg:install') {
+            $this->toolkitInstalls++;
+
+            return 1;
+        }
+
         $this->calls[] = ['windwalker', $arguments];
+
+        return $this->result;
+    }
+
+    public function installAgentsPackage(string $root, \Windwalker\Console\IOInterface $io): int
+    {
+        $this->calls[] = ['composer', ['agents']];
 
         return $this->result;
     }
@@ -118,6 +132,7 @@ function runDevInit(
     $command = new Command('dev:init');
     $handler = new DevInitCommand($service);
     $handler->configure($command);
+    $options += ['--prepare' => 'no', '--agents-package' => 'no'];
     $input = new ArrayInput($options, $command->getDefinition());
     $input->setInteractive($interactive);
     $output = new BufferedOutput();
@@ -205,6 +220,25 @@ final class DevInitCommandTest extends TestCase
 
             $service->calls = [];
             $service->project = ['version' => '4.2.0', 'agentsInstalled' => false];
+            $service->toolkitInstalls = 0;
+            [$status] = runDevInit($service, ['--prepare' => 'yes']);
+            checkDevInit(
+                $status === 0 && $service->toolkitInstalls === 1
+                    && $service->calls === [['windwalker', ['run', 'prepare']]],
+                'prepare should run after the toolkit install when requested.'
+            );
+
+            $service->calls = [];
+            [$status] = runDevInit($service, ['--mcp' => 'yes', '--agents-package' => 'yes']);
+            checkDevInit(
+                $status === 0 && $service->calls === [
+                    ['composer', ['agents']],
+                    ['windwalker', ['agents:mcp:install', '--target=copilot', '--id=windwalker-docs']],
+                ],
+                'lyrasoft/agents should be installed first, then its mcp:install used.'
+            );
+
+            $service->calls = [];
             [$status, , $io] = runDevInit($service, []);
             checkDevInit(
                 $status === 0 && $io->questions === [] && $service->calls === [],
@@ -257,7 +291,7 @@ final class DevInitCommandTest extends TestCase
 
             $service->calls = [];
             file_put_contents($directory . '/.mcp.json', '{"mcpServers":{"windwalker-docs":{}}}');
-            [$status, , $io] = runDevInit(
+            [$status, $output, $io] = runDevInit(
                 $service,
                 ['--cs-fixer' => 'no', '--git-hook' => 'no', '--agents' => 'no'],
                 ['no', 'no'],
@@ -265,8 +299,9 @@ final class DevInitCommandTest extends TestCase
             );
             checkDevInit(
                 $status === 0 && $service->calls === []
-                && str_ends_with($io->questions[0][0] ?? '', '(Already installed. Reinstall?)'),
-                'Already installed steps should be labelled as a reinstall and default to no.'
+                && str_contains($output, 'Skipping')
+                && array_filter($io->questions, fn($q) => str_contains($q[0], 'MCP')) === [],
+                'Already installed steps should be skipped without asking.'
             );
             unlink($directory . '/.mcp.json');
 
