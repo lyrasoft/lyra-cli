@@ -263,17 +263,20 @@ trait EvaCommandTrait
         $io->writeln('<info>Waiting for PhpStorm to open the project...</info>');
 
         for ($waited = 0; $waited < $timeout; $waited += 2) {
-            $io->writeln("<info>Waiting for .idea directory to appear ($waited/$timeout seconds)...</info>");
-            $io->writeln(is_dir($marker) ? '<info>.idea directory found.</info>' : '<comment>.idea directory not found yet.</comment>');
             if (is_dir($marker)) {
+                $io->writeln("\r\033[K<info>.idea directory found.</info>");
                 // Give the IDE time to finish indexing basics before dev:init
                 sleep(3);
 
                 return true;
             }
 
+            $io->write("\r\033[K<comment>Waiting for .idea directory to appear ($waited/$timeout seconds)...</comment>");
+
             sleep(2);
         }
+
+        $io->newLine();
 
         return false;
     }
