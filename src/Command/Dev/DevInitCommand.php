@@ -128,6 +128,13 @@ class DevInitCommand implements CommandInterface
             return 1;
         }
 
+        // Failure is tolerated (equivalent to `|| true`).
+        $this->devInit->runWindwalkerCommand(
+            $root,
+            ['pkg:install', 'lyrasoft/toolkit', '--tag', 'ide', '-f', '--details', '2'],
+            $io
+        );
+
         if ($prepare && $this->devInit->runWindwalkerCommand($root, ['run', 'prepare'], $io) !== 0) {
             return 1;
         }
