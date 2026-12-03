@@ -16,7 +16,7 @@ use Windwalker\Console\IOInterface;
 #[CommandWrapper(description: 'Initialize team development tools in a Windwalker project.')]
 class DevInitCommand implements CommandInterface
 {
-    private const SETUP_OPTIONS = ['cs-fixer', 'git-hook', 'agents', 'mcp', 'auto-complete'];
+    private const SETUP_OPTIONS = ['cs-fixer', 'git-hook', 'agents', 'mcp', 'auto-complete', 'prepare'];
 
     private const LANGUAGE_CHOICES = ['zh-TW' => '繁體中文 (zh-TW)', 'en' => 'English (en)'];
 
@@ -103,6 +103,9 @@ class DevInitCommand implements CommandInterface
             $installed['auto-complete']
         );
 
+        $prepare = !is_dir($root . '/node_modules')
+            && $this->choose($io, 'prepare', 'Run "windwalker run prepare" to install frontend dependencies?');
+
         $useWindwalkerAgents = $supportsProjectSetup && $project['agentsInstalled'];
 
         if ($csFixer && $this->devInit->runLyraCommand($root, ['pstorm:cs-fixer'], $io) !== 0) {
@@ -122,6 +125,10 @@ class DevInitCommand implements CommandInterface
         }
 
         if ($autoComplete && $this->installAutoComplete($root, $io) !== 0) {
+            return 1;
+        }
+
+        if ($prepare && $this->devInit->runWindwalkerCommand($root, ['run', 'prepare'], $io) !== 0) {
             return 1;
         }
 
@@ -182,13 +189,15 @@ class DevInitCommand implements CommandInterface
         }
 
         if ($installed) {
-            $question = $question . ' (Already installed. Reinstall?)';
+            $io->writeln("Skipping $option: already installed.");
+
+            return false;
         }
 
         return $io->askSelect(
             $question,
             ['yes' => 'Yes', 'no' => 'No'],
-            $installed ? 'no' : 'yes'
+            'yes'
         ) === 'yes';
     }
 

@@ -21,6 +21,7 @@ return [
 
     // Eva
     'eva:init' => \Lyrasoft\Cli\Command\Eva\EvaInitCommand::class,
+    'eva:clone' => \Lyrasoft\Cli\Command\Eva\EvaCloneCommand::class,
 
     // Github
     'github:add-ssh' => \Lyrasoft\Cli\Command\Github\AddSshCommand::class,

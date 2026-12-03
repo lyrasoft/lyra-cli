@@ -22,80 +22,19 @@ use Windwalker\Console\IOInterface;
 #[CommandWrapper(description: 'Create an Eva/Earth project, push it to GitHub and set up the repository.')]
 class EvaInitCommand implements CommandInterface
 {
-    private const TEMPLATES = ['eva' => 'lyrasoft/eva (default)', 'earth' => 'lyrasoft/earth'];
+    use EvaCommandTrait;
 
-    private const DB_DRIVERS = [
-        'pdo_mysql',
-        'mysqli',
-        'pdo_pgsql',
-        'pgsql',
-        'pdo_sqlsrv',
-        'sqlsrv',
-        'pdo_sqlite',
-    ];
+    protected const TEMPLATES = ['eva' => 'lyrasoft/eva (default)', 'earth' => 'lyrasoft/earth'];
 
-    private const README_REPO = 'lyrasoft/development-tools';
+    protected const README_REPO = 'lyrasoft/development-tools';
 
-    private const README_PATH = 'Windwalker-Project/README.md';
+    protected const README_PATH = 'Windwalker-Project/README.md';
 
-    private const DEFAULT_BRANCH = 'staging';
+    protected const DEFAULT_BRANCH = 'staging';
 
-    private const TEAM_SLUG = 'engineer';
+    protected const TEAM_SLUG = 'engineer';
 
-    private ?string $ghToken = null;
-
-    private ?string $projectRoot = null;
-
-    private bool $devInitDone = false;
-
-    private int $questionTotal = 16;
-
-    private int $questionStep = 0;
-
-    private function skipQuestions(int $count): void
-    {
-        $this->questionTotal -= $count;
-    }
-
-    /** @var string[] */
-    private array $answers = [];
-
-    private function recordAnswer(string $question, string $answer): void
-    {
-        $this->answers[] = sprintf('  %s %s', trim($question, ' :?'), $answer);
-    }
-
-    /**
-     * Redraw the screen with the progress bar pinned on top, followed by the answers so far.
-     */
-    private function showProgress(IOInterface $io): void
-    {
-        $total = max($this->questionTotal, 1);
-        $step = min(++$this->questionStep, $total);
-        $width = 20;
-        $filled = (int) round($width * $step / $total);
-
-        if (function_exists('stream_isatty') && stream_isatty(STDOUT)) {
-            echo "\033[2J\033[H";
-        }
-
-        $io->writeln(sprintf(
-            '<comment>[%s%s] %d%% (%d/%d)</comment>',
-            str_repeat('█', $filled),
-            str_repeat('░', $width - $filled),
-            (int) round(100 * $step / $total),
-            $step,
-            $total
-        ));
-
-        foreach ($this->answers as $line) {
-            $io->writeln('<info>' . $line . '</info>');
-        }
-
-        $io->writeln('');
-    }
-
-    public function __construct(private readonly Application $app, private readonly GithubService $github) {}
+    protected int $questionTotal = 16;
 
     public function configure(Command $command): void
     {
@@ -129,22 +68,7 @@ class EvaInitCommand implements CommandInterface
         $command->addOption('dir', null, InputOption::VALUE_REQUIRED, 'Parent directory (default: cwd).');
     }
 
-    public function execute(IOInterface $io): int
-    {
-        $code = $this->doExecute($io);
-
-        if ($this->projectRoot !== null && !$this->devInitDone) {
-            $io->newLine();
-            $io->writeln('<comment>dev:init has not been run for this project.</comment>');
-            $io->writeln('<comment>Please open the project in PhpStorm, then run in its terminal:</comment>');
-            $io->writeln('  cd ' . $this->projectRoot);
-            $io->writeln('  lyra dev:init');
-        }
-
-        return $code;
-    }
-
-    private function doExecute(IOInterface $io): int
+    protected function doExecute(IOInterface $io): int
     {
         $project = $this->askValue($io, 'project', 'Project name (e.g. daidai): ');
 
@@ -389,7 +313,12 @@ class EvaInitCommand implements CommandInterface
         }
 
         // The first commit is already pushed, now run the local setup
-        if (($code = $this->postInstall($io, $root, $runMig, $runPrepare)) !== 0) {
+        $code = $this->postInstall($io, $root, $runMig, $runPrepare);
+
+        // yarn.lock is generated at the very end, so it must be committed and pushed afterwards
+        $this->commitLockFiles($root, $io);
+
+        if ($code !== 0) {
             $io->errorStyle()->warning('The repository is ready, but the local setup failed. Fix it and run the commands manually.');
 
             return $code;
@@ -405,54 +334,7 @@ class EvaInitCommand implements CommandInterface
         return 0;
     }
 
-    /**
-     * Build the STARTER_* / EARTH_* variables that preset the Eva/Earth installer prompts.
-     *
-     * @return  array<string, string>|null
-     */
-    private function collectInstallerEnv(IOInterface $io, string $project, string $appName, bool $useDb): ?array
-    {
-        $env = ['STARTER_APP_NAME' => $appName];
-
-        $secret = (string) $io->getOption('salt');
-
-        if ($secret !== '') {
-            $env['STARTER_APP_SECRET'] = $secret;
-        }
-
-        $faToken = (string) $io->getOption('fa-token');
-
-        if ($faToken !== '') {
-            $env['EARTH_FA_TOKEN'] = $faToken;
-        }
-
-        if (!$useDb) {
-            $this->skipQuestions(6);
-            $env['STARTER_USE_DATABASE'] = 'false';
-
-            return $env;
-        }
-
-        $drivers = array_combine(self::DB_DRIVERS, self::DB_DRIVERS);
-        $driver = $this->askChoice($io, 'db-driver', 'Database driver?', $drivers, 'pdo_mysql');
-
-        if ($driver === null) {
-            $io->errorStyle()->error('Unknown database driver.');
-
-            return null;
-        }
-
-        $env['STARTER_USE_DATABASE'] = 'true';
-        $env['STARTER_DATABASE_DRIVER'] = $driver;
-        $env['STARTER_DATABASE_HOST'] = (string) $this->askValue($io, 'db-host', 'Database host [localhost]: ', 'localhost');
-        $env['STARTER_DATABASE_NAME'] = (string) $this->askValue($io, 'db-name', "Database name [$project]: ", $project);
-        $env['STARTER_DATABASE_USER'] = (string) $this->askValue($io, 'db-user', 'Database user [root]: ', 'root');
-        $env['STARTER_DATABASE_PASSWORD'] = (string) $this->askValue($io, 'db-password', 'Database password: ', '', true);
-
-        return $env;
-    }
-
-    private function replaceReadme(string $root, IOInterface $io): void
+    protected function replaceReadme(string $root, IOInterface $io): void
     {
         $process = $this->newProcess([
             'gh', 'api',
@@ -471,7 +353,7 @@ class EvaInitCommand implements CommandInterface
         $io->writeln('Remember to fill planning docs, cloud folders, repo name and notes in README.md.');
     }
 
-    private function setEarthTimezone(string $root, IOInterface $io): void
+    protected function setEarthTimezone(string $root, IOInterface $io): void
     {
         $file = $root . '/etc/conf/app.php';
         $code = is_file($file) ? file_get_contents($file) : false;
@@ -493,7 +375,7 @@ class EvaInitCommand implements CommandInterface
         file_put_contents($file, $new);
     }
 
-    private function trackLockFiles(string $root): void
+    protected function trackLockFiles(string $root): void
     {
         $file = $root . '/.gitignore';
 
@@ -510,11 +392,11 @@ class EvaInitCommand implements CommandInterface
         file_put_contents($file, implode("\n", $lines));
     }
 
-    private const CHECKLIST_TITLE = '網站開發工作進度與檢核表';
+    protected const CHECKLIST_TITLE = '網站開發工作進度與檢核表';
 
-    private const CHECKLIST_SOURCE = 'repos/lyrasoft/development-tools/contents/Windwalker-Project/project-checklist.md';
+    protected const CHECKLIST_SOURCE = 'repos/lyrasoft/development-tools/contents/Windwalker-Project/project-checklist.md';
 
-    private function createChecklistIssue(string $full, string $title, string $root, IOInterface $io): void
+    protected function createChecklistIssue(string $full, string $title, string $root, IOInterface $io): void
     {
         $fetch = $this->newProcess([
             'gh', 'api', '-H', 'Accept: application/vnd.github.raw', self::CHECKLIST_SOURCE,
@@ -555,232 +437,37 @@ class EvaInitCommand implements CommandInterface
         }
     }
 
-    private function askValue(
-        IOInterface $io,
-        string $option,
-        string $question,
-        ?string $default = null,
-        bool $hidden = false
-    ): ?string {
-        $value = $option === 'project' ? $io->getArgument('project') : $io->getOption($option);
-
-        if (is_string($value) && $value !== '') {
-            $this->questionStep++;
-
-            return $value;
-        }
-
-        if (!$io->isInteractive()) {
-            return $default;
-        }
-
-        $this->showProgress($io);
-        $answer = $hidden
-            ? (string) $io->askAndHideAnswer($question)
-            : (string) $io->ask($question);
-
-        $final = $answer !== '' ? $answer : $default;
-        $this->recordAnswer($question, $hidden ? '********' : (string) $final);
-
-        return $final;
-    }
-
-    /**
-     * Launch PhpStorm and block until it has opened the project (it creates the .idea directory).
-     */
-    private function runCsFix(string $root, IOInterface $io): void
+    protected function commitLockFiles(string $root, IOInterface $io): void
     {
-        $binary = $root . '/vendor/bin/php-cs-fixer';
+        $files = array_values(array_filter(
+            ['yarn.lock', 'composer.lock'],
+            static fn(string $file) => is_file($root . '/' . $file)
+        ));
 
-        if (!is_file($binary)) {
-            $io->writeln('php-cs-fixer is not installed, skipped cs-fix.');
-
+        if ($files === []) {
             return;
         }
 
-        $io->writeln('<info>Run php-cs-fixer before the first commit</info>');
+        $status = $this->newProcess(['git', 'status', '--porcelain', '--', ...$files]);
+        $status->setWorkingDirectory($root);
+        $status->run();
 
-        if ($this->run([PHP_BINARY, $binary, 'fix', '--no-interaction'], $root, $io) === 0) {
+        if (trim($status->getOutput()) === '') {
             return;
         }
 
-        $io->errorStyle()->warning('php-cs-fixer failed, continuing.');
+        $io->writeln('<info>Commit and push lock files</info>');
+
+        if (
+            $this->run(['git', 'add', '--', ...$files], $root, $io) !== 0
+            || $this->run(['git', 'commit', '--no-verify', '-m', 'Add lock files'], $root, $io) !== 0
+            || $this->run(['git', 'push'], $root, $io) !== 0
+        ) {
+            $io->errorStyle()->warning('Cannot commit/push lock files. Please do it manually.');
+        }
     }
 
-    private function openPhpStorm(string $root, IOInterface $io, int $timeout = 90): bool
-    {
-        $command = $this->phpStormLaunchCommand($root);
-
-        if ($command === null) {
-            $io->writeln('<comment>PhpStorm executable not found, please open the project manually.</comment>');
-
-            return false;
-        }
-
-        for ($i = 5; $i >= 1; $i--) {
-            $io->write(sprintf("\r<comment>PhpStorm will open in %d second(s)...</comment> ", $i));
-            sleep(1);
-        }
-
-        $io->writeln('');
-        $io->writeln('<info>Opening the project in PhpStorm</info>');
-
-        $process = Process::fromShellCommandline($command);
-        $process->setTimeout(60);
-        $process->run();
-
-        if (!$process->isSuccessful()) {
-            $io->writeln('<comment>Cannot launch PhpStorm, please open the project manually.</comment>');
-
-            return false;
-        }
-
-        $marker = $root . '/.idea';
-        $io->writeln('<info>Waiting for PhpStorm to open the project...</info>');
-
-        for ($waited = 0; $waited < $timeout; $waited += 2) {
-            $io->writeln("<info>Waiting for .idea directory to appear ($waited/$timeout seconds)...</info>");
-            $io->writeln(is_dir($marker) ? '<info>.idea directory found.</info>' : '<comment>.idea directory not found yet.</comment>');
-            if (is_dir($marker)) {
-                // Give the IDE time to finish indexing basics before dev:init
-                sleep(3);
-
-                return true;
-            }
-
-            sleep(2);
-        }
-
-        return false;
-    }
-
-    /**
-     * Search the PhpStorm launcher on Windows / macOS / Linux and build a detached launch command line.
-     */
-    private function phpStormLaunchCommand(string $root): ?string
-    {
-        $dir = escapeshellarg($root);
-
-        if (PHP_OS_FAMILY === 'Windows') {
-            $local = getenv('LOCALAPPDATA') ?: '';
-            $patterns = [
-                $local . '/Programs/PhpStorm*/bin/phpstorm64.exe',
-                $local . '/JetBrains/Toolbox/apps/PhpStorm/ch-*/*/bin/phpstorm64.exe',
-                (getenv('ProgramFiles') ?: 'C:/Program Files') . '/JetBrains/PhpStorm*/bin/phpstorm64.exe',
-                $local . '/JetBrains/Toolbox/scripts/phpstorm.cmd',
-            ];
-
-            $exe = $this->globLast($patterns) ?? $this->findInPath(['phpstorm64.exe', 'phpstorm.cmd', 'phpstorm.bat']);
-
-            return $exe === null
-                ? null
-                : sprintf('start "" "%s" "%s"', str_replace('/', '\\', $exe), str_replace('/', '\\', $root));
-        }
-
-        if (PHP_OS_FAMILY === 'Darwin') {
-            $home = getenv('HOME') ?: '';
-            $app = $this->globLast(['/Applications/PhpStorm*.app', $home . '/Applications/PhpStorm*.app']);
-
-            return $app === null
-                ? ($this->findInPath(['phpstorm']) !== null ? 'phpstorm ' . $dir : null)
-                : sprintf('open -a %s %s', escapeshellarg($app), $dir);
-        }
-
-        $home = getenv('HOME') ?: '';
-        $exe = $this->findInPath(['phpstorm', 'phpstorm.sh'])
-            ?? $this->globLast([
-                $home . '/.local/share/JetBrains/Toolbox/scripts/phpstorm',
-                '/opt/phpstorm*/bin/phpstorm.sh',
-                '/snap/bin/phpstorm',
-            ]);
-
-        return $exe === null ? null : sprintf('nohup %s %s >/dev/null 2>&1 &', escapeshellarg($exe), $dir);
-    }
-
-    /**
-     * @param  string[]  $patterns
-     */
-    private function globLast(array $patterns): ?string
-    {
-        foreach ($patterns as $pattern) {
-            $matches = glob($pattern) ?: [];
-
-            if ($matches !== []) {
-                sort($matches);
-
-                return end($matches);
-            }
-        }
-
-        return null;
-    }
-
-    /**
-     * @param  string[]  $names
-     */
-    private function findInPath(array $names): ?string
-    {
-        foreach (explode(PATH_SEPARATOR, (string) getenv('PATH')) as $path) {
-            foreach ($names as $name) {
-                $file = rtrim($path, '/\\') . DIRECTORY_SEPARATOR . $name;
-
-                if ($path !== '' && is_file($file)) {
-                    return $file;
-                }
-            }
-        }
-
-        return null;
-    }
-
-    private function postInstall(IOInterface $io, string $root, bool $runMig, bool $runPrepare): int
-    {
-        if ($runMig) {
-            $io->writeln('<info>php windwalker mig:go -fs</info>');
-
-            if ($this->run(['php', 'windwalker', 'mig:go', '-fs'], $root, $io) !== 0) {
-                $io->errorStyle()->error('mig:go failed.');
-
-                return 1;
-            }
-        }
-
-        if ($runPrepare) {
-            $io->writeln('<info>php windwalker prepare</info>');
-
-            if ($this->run(['php', 'windwalker', 'prepare'], $root, $io) !== 0) {
-                $io->errorStyle()->error('windwalker prepare failed.');
-
-                return 1;
-            }
-        }
-
-        return 0;
-    }
-
-    private function askYesNo(IOInterface $io, string $option, string $question, bool $default = false): bool
-    {
-        $value = $io->getOption($option);
-
-        if ($value !== null) {
-            $this->questionStep++;
-
-            return (bool) $value;
-        }
-
-        if (!$io->isInteractive()) {
-            return $default;
-        }
-
-        $this->showProgress($io);
-        $answer = strtolower(trim((string) $io->ask($question . ($default ? ' [Y/n]: ' : ' [y/N]: '))));
-        $result = $answer === '' ? $default : in_array($answer, ['y', 'yes'], true);
-        $this->recordAnswer($question, $result ? 'Yes' : 'No');
-
-        return $result;
-    }
-
-    private function repoExists(string $full): bool
+    protected function repoExists(string $full): bool
     {
         $process = $this->newProcess(['gh', 'repo', 'view', $full, '--json', 'name']);
         $process->run();
@@ -788,34 +475,10 @@ class EvaInitCommand implements CommandInterface
         return $process->isSuccessful();
     }
 
-    private function askChoice(
-        IOInterface $io,
-        string $option,
-        string $question,
-        array $choices,
-        string $default
-    ): ?string {
-        $value = $io->getOption($option);
-
-        if (!is_string($value) || $value === '') {
-            if ($io->isInteractive()) {
-                $this->showProgress($io);
-                $value = $io->askSelect($question, $choices, $default);
-                $this->recordAnswer($question, (string) $value);
-            } else {
-                $value = $default;
-            }
-        } else {
-            $this->questionStep++;
-        }
-
-        return isset($choices[$value]) ? $value : null;
-    }
-
     /**
      * Use the logged-in gh, otherwise fall back to a token (option, env, cache files or prompt).
      */
-    private function ensureGithubAuth(IOInterface $io): bool
+    protected function ensureGithubAuth(IOInterface $io): bool
     {
         if ($this->isGhAuthenticated()) {
             return true;
@@ -858,37 +521,9 @@ class EvaInitCommand implements CommandInterface
         return true;
     }
 
-    private function isGhAuthenticated(): bool
+    protected function isGhAuthenticated(): bool
     {
         return $this->github->isGhAuthenticated($this->ghToken);
     }
 
-    private function newProcess(array $command): Process
-    {
-        $process = $this->app->createProcess($command);
-
-        if ($this->ghToken !== null) {
-            $process->setEnv(array_merge($process->getEnv(), ['GH_TOKEN' => $this->ghToken]));
-        }
-
-        return $process;
-    }
-
-    private function run(array $command, ?string $cwd, IOInterface $io): int
-    {
-        $process = $this->newProcess($command);
-
-        if ($cwd !== null) {
-            $process->setWorkingDirectory($cwd);
-        }
-
-        return $this->exec($process, $io);
-    }
-
-    private function exec(Process $process, IOInterface $io): int
-    {
-        $process = $this->app->runProcess($process, null, $this->app->getProcessOutputCallback($io->getOutput()));
-
-        return $process->getExitCode() ?? 1;
-    }
 }
