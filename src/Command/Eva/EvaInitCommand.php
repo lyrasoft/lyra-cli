@@ -282,12 +282,15 @@ class EvaInitCommand implements CommandInterface
         $create = [
             'gh', 'repo', 'create', $full,
             $private ? '--private' : '--public',
-            '--source', '.',
-            '--remote', 'origin',
-            '--push',
         ];
+        $sshUrl = "git@github.com:$full.git";
 
-        if ($this->run($create, $root, $io) !== 0) {
+        // Use an SSH remote instead of gh's default protocol.
+        if (
+            $this->run($create, $root, $io) !== 0
+            || $this->run(['git', 'remote', 'add', 'origin', $sshUrl], $root, $io) !== 0
+            || $this->run(['git', 'push', '-u', 'origin', self::DEFAULT_BRANCH], $root, $io) !== 0
+        ) {
             $io->errorStyle()->error('Cannot create GitHub repository.');
 
             return 1;

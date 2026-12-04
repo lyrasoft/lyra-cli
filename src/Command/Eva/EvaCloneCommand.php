@@ -157,7 +157,17 @@ class EvaCloneCommand implements CommandInterface
 
         array_push($clone, $cloneUrl, $name);
 
-        if ($this->run($clone, $parent, $io) !== 0 || !is_dir($root)) {
+        $cloned = $this->run($clone, $parent, $io) === 0 && is_dir($root);
+
+        if (!$cloned) {
+            $httpsUrl = 'https://github.com/' . $repoName . '.git';
+            $io->writeln("<comment>SSH clone failed, retrying with $httpsUrl</comment>");
+            $clone[count($clone) - 2] = $httpsUrl;
+
+            $cloned = $this->run($clone, $parent, $io) === 0 && is_dir($root);
+        }
+
+        if (!$cloned) {
             $io->errorStyle()->error('git clone failed.');
 
             return 1;
@@ -291,9 +301,7 @@ class EvaCloneCommand implements CommandInterface
         }
 
         $repo = preg_replace('/\.git$/', '', $repo);
-        $cloneUrl = str_contains($input, '@github.com') || str_starts_with($input, 'ssh://')
-            ? "git@github.com:$owner/$repo.git"
-            : "https://github.com/$owner/$repo.git";
+        $cloneUrl = "git@github.com:$owner/$repo.git";
 
         return [$cloneUrl, $repo];
     }
