@@ -16,7 +16,8 @@ jobs:
               with:
                 php-version: ${{ matrix.php }}
                 extensions: dom, mbstring, simplexml, xml, xmlwriter
-                coverage: none
+                coverage: pcov
+                ini-values: pcov.directory=.
                 tools: composer:v2
             - run: composer install --prefer-dist --no-interaction --no-progress
             - run: composer test
