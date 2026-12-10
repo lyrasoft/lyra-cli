@@ -161,6 +161,16 @@ lyra pstorm:cs-fixer
 已有的 `.php-cs-fixer.php` 或 `.php-cs-fixer.dist.php` 會原樣沿用。若兩者都沒有，會建立 `.php-cs-fixer.dist.php`，使用專案已安裝的 Windwalker 規則，否則使用 PER-CS。
 舊指令 `lyra pstorm:sniffer` 僅顯示停用提示並正常結束，不會安裝套件或修改專案設定。為了相容舊專案的自動化腳本，仍接受 `-p`／`--path` 和 `--ww3`，但不會套用這些選項。
 
+### 掃描 vendor Git 專案
+
+從專案根目錄執行：
+
+```bash
+lyra pstorm:vcs-scan
+```
+
+會把 `vendor/*/*` 內含 `.git` 的套件加入 PhpStorm 的 VCS Directory Mappings（`.idea/vcs.xml`），並移除已失效（目錄或 `.git` 不存在）的對應。
+
 ## 註冊 GitHub SSH Key
 
 lyra-cli 提供了方便的指令直接幫你註冊 GitHub SSH Key.

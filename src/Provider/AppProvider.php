@@ -17,6 +17,7 @@ use Lyrasoft\Cli\Services\EnvironmentAccessor;
 use Lyrasoft\Cli\Services\GithubService;
 use Lyrasoft\Cli\Services\PstormCsFixerConfigurator;
 use Lyrasoft\Cli\Services\PstormConfigFinder;
+use Lyrasoft\Cli\Services\PstormVcsScanner;
 use Lyrasoft\Cli\Services\SshKeyReader;
 use Windwalker\Attributes\AttributeType;
 use Windwalker\Console\CommandWrapper;
@@ -54,6 +55,7 @@ class AppProvider implements ServiceProviderInterface
         $container->prepareSharedObject(GithubService::class);
         $container->prepareSharedObject(PstormCsFixerConfigurator::class);
         $container->prepareSharedObject(PstormConfigFinder::class);
+        $container->prepareSharedObject(PstormVcsScanner::class);
 
         // Attributes
         $attributeResolver = $container->getAttributesResolver();
