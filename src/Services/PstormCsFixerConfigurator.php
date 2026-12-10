@@ -150,9 +150,15 @@ class PstormCsFixerConfigurator
             return;
         }
 
-        $json = json_decode(file_get_contents($file), true);
+        $json = json_decode(file_get_contents($file), false);
 
-        if (!is_array($json)) {
+        if (!$json instanceof \stdClass) {
+            return;
+        }
+
+        $scripts = $json->scripts ?? new \stdClass();
+
+        if (!$scripts instanceof \stdClass) {
             return;
         }
 
@@ -164,13 +170,14 @@ class PstormCsFixerConfigurator
         $changed = false;
 
         foreach ($defaults as $name => $command) {
-            if (!isset($json['scripts'][$name])) {
-                $json['scripts'][$name] = $command;
+            if (!isset($scripts->{$name})) {
+                $scripts->{$name} = $command;
                 $changed = true;
             }
         }
 
         if ($changed) {
+            $json->scripts = $scripts;
             file_put_contents(
                 $file,
                 json_encode($json, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) . "\n"
