@@ -4,12 +4,9 @@ declare(strict_types=1);
 
 namespace Lyrasoft\Cli\Command\Eva;
 
-use Lyrasoft\Cli\Application;
-use Lyrasoft\Cli\Services\GithubService;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputArgument;
 use Symfony\Component\Console\Input\InputOption;
-use Symfony\Component\Process\Process;
 use Windwalker\Console\CommandInterface;
 use Windwalker\Console\CommandWrapper;
 use Windwalker\Console\IOInterface;

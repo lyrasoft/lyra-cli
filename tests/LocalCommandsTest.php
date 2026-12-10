@@ -20,7 +20,7 @@ final class LocalCommandsTest extends CommandTestCase
     {
         $output = $this->runTestCommand($this->app, 'pr', ['pr' => '42', '--remote' => 'lyra']);
         self::assertStringContainsString('from remote: lyra as branch: pr-42', $output, 'PR defaults');
-                self::assertSame(['git status', 'git fetch lyra refs/pull/42/head:pr-42'], $this->app->processes, 'Default fetch');
+        self::assertSame(['git status', 'git fetch lyra refs/pull/42/head:pr-42'], $this->app->processes, 'Default fetch');
     }
 
     public function testPrChecksOutTheRequestedBranch(): void

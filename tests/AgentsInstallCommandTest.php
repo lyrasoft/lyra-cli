@@ -187,8 +187,7 @@ final class AgentsInstallCommandTest extends CommandTestCase
 
     public function testSharedServiceUsesUnifiedTokenFileAndReadsLegacy(): void
     {
-        $service = new class ($this->directory . '/.lyra/github-token') extends TestGithubService {
-        };
+        $service = new class ($this->directory . '/.lyra/github-token') extends TestGithubService {};
 
         $this->filesystem->dumpFile($this->directory . '/.lyra/.github.token', "legacy\n");
         self::assertSame('legacy', $service->getStoredToken(), 'Legacy token file is still read');

@@ -19,7 +19,6 @@ use Lyrasoft\Cli\Download\GhBlobDownloader;
 use Lyrasoft\Cli\Download\HttpBlobDownloader;
 use Lyrasoft\Cli\Services\GithubService;
 use Psr\Http\Message\ResponseInterface;
-use RuntimeException;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputArgument;
 use Symfony\Component\Console\Input\InputOption;
@@ -381,12 +380,16 @@ class AgentsInstallCommand implements CommandInterface
 
             if (file_exists($dest) && !$force) {
                 $skipped++;
-                $io->writeln("<comment>Skip</comment> $targetName/$relative");
+                $io->writeln("<comment>[Skip]</comment> $targetName/$relative");
 
                 continue;
             }
 
-            $downloads[$item['path']] = ['dest' => $dest, 'sha' => $item['sha'] ?? null];
+            $downloads[$item['path']] = [
+                'dest' => $dest,
+                'sha' => $item['sha'] ?? null,
+                'override' => file_exists($dest),
+            ];
         }
 
         $written = 0;
@@ -423,7 +426,8 @@ class AgentsInstallCommand implements CommandInterface
             Filesystem::mkdir(dirname($dest));
             Filesystem::write($dest, $content);
             $written++;
-            $io->writeln("<info>Write</info> $targetName/" . substr($dest, strlen($target) + 1));
+            $label = $downloads[$path]['override'] ? '<fg=cyan>[Override]</>' : '<info>[Write]</info>';
+            $io->writeln("$label $targetName/" . substr($dest, strlen($target) + 1));
 
             return true;
         };
