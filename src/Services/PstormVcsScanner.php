@@ -9,7 +9,7 @@ class PstormVcsScanner
     private const PROJECT_DIR = '$PROJECT_DIR$';
 
     /**
-     * @return array{added: string[], removed: string[], kept: string[]}
+     * @return  array{added: string[], removed: string[], kept: string[]}
      */
     public function scan(string $project): array
     {
@@ -86,7 +86,7 @@ class PstormVcsScanner
     }
 
     /**
-     * @return array<string, true> Absolute paths of vendor repositories.
+     * @return  array<string, true>  Absolute paths of vendor repositories.
      */
     private function findRepositories(string $project): array
     {
