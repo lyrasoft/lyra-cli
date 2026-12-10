@@ -15,17 +15,26 @@ class PstormCsFixerConfigurator
 
     public function __construct(private readonly Application $app) {}
 
-    public function setup(string $project): string
+    public function setup(string $project, bool $idea = true): string
     {
-        $idea = $project . '/.idea';
+        if (!$idea) {
+            $ruleset = $this->installTools($project);
+            $this->ensureGitHook($project);
+            $this->ensureComposerScripts($project);
+            $this->ensureGitignore($project);
 
-        if (!is_dir($idea)) {
+            return $ruleset;
+        }
+
+        $ideaDir = $project . '/.idea';
+
+        if (!is_dir($ideaDir)) {
             throw new \RuntimeException('Open the project in PhpStorm first, then run this command from its root.');
         }
 
-        $phpFile = $idea . '/php.xml';
+        $phpFile = $ideaDir . '/php.xml';
         $php = $this->loadXml($phpFile, '<project version="4" />');
-        $profilesDir = $idea . '/inspectionProfiles';
+        $profilesDir = $ideaDir . '/inspectionProfiles';
         $settingsFile = $profilesDir . '/profiles_settings.xml';
         $settings = is_file($settingsFile) ? $this->loadXml($settingsFile, '<component />') : null;
         $profileOptions = $settings->settings[0] ?? $settings;
@@ -75,6 +84,13 @@ class PstormCsFixerConfigurator
         }
 
         return $ruleset;
+    }
+
+    private function installTools(string $project): string
+    {
+        $this->ensureBinary($project);
+
+        return $this->ensureRuleset($project);
     }
 
     private function ensureBinary(string $project): string

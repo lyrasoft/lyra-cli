@@ -210,7 +210,7 @@ final class DevInitCommandTest extends TestCase
             checkDevInit($status === 0, 'Windwalker 4.2 setup should complete.');
             checkDevInit(
                 $service->calls === [
-                    ['lyra', ['pstorm:cs-fixer']],
+                    ['lyra', ['pstorm:cs-fixer', '--idea']],
                     ['hook', []],
                     ['windwalker', ['agents:install', '--lang=zh-TW']],
                     ['windwalker', ['agents:mcp:install', '--target=copilot', '--id=windwalker-mcp', '--force']],
@@ -329,7 +329,7 @@ final class DevInitCommandTest extends TestCase
             );
             checkDevInit($status === 1, 'A failed setup subprocess should stop initialization.');
             checkDevInit(
-                $service->calls === [['lyra', ['pstorm:cs-fixer']]],
+                $service->calls === [['lyra', ['pstorm:cs-fixer', '--idea']]],
                 'Later requested setup actions should not run after a failure.'
             );
             $service->result = 0;

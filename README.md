@@ -153,10 +153,12 @@ lyra pr {number} -r=upstream
 先用 PhpStorm 開啟專案以建立 `.idea`，再從專案根目錄執行：
 
 ```bash
-lyra pstorm:cs-fixer
+lyra pstorm:cs-fixer [--idea|--no-idea]
 ```
 
-指令會設定 PhpStorm 的 PHP CS Fixer Quality Tool 與外部格式化工具，並在專案的 inspection profile 啟用 PHP CS Fixer、停用原有的 PHP Code Sniffer 檢查。若專案未安裝 PHP CS Fixer，會透過 Composer 安裝；套件尚未宣告時，會加入 `require-dev`。
+只安裝 PHP CS Fixer、規則檔、composer scripts 與 git hook；加上 `--idea` 才會註冊 PhpStorm 設定（需要 `.idea`），`--no-idea` 則略過。未指定時，若有 `.idea` 會詢問（非互動模式視為 `--no-idea`），沒有 `.idea` 則直接視為 `--no-idea`；明確指定 `--idea` 但沒有 `.idea` 時會報錯並停止。`dev:init` 會明確傳入 `--idea`。
+
+啟用 `--idea` 時，指令會設定 PhpStorm 的 PHP CS Fixer Quality Tool 與外部格式化工具，並在專案的 inspection profile 啟用 PHP CS Fixer、停用原有的 PHP Code Sniffer 檢查。若專案未安裝 PHP CS Fixer，會透過 Composer 安裝；套件尚未宣告時，會加入 `require-dev`。
 
 已有的 `.php-cs-fixer.php` 或 `.php-cs-fixer.dist.php` 會原樣沿用。若兩者都沒有，會建立 `.php-cs-fixer.dist.php`，使用專案已安裝的 Windwalker 規則，否則使用 PER-CS。
 舊指令 `lyra pstorm:sniffer` 僅顯示停用提示並正常結束，不會安裝套件或修改專案設定。為了相容舊專案的自動化腳本，仍接受 `-p`／`--path` 和 `--ww3`，但不會套用這些選項。

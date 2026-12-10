@@ -118,7 +118,7 @@ class DevInitCommand implements CommandInterface
             $useWindwalkerAgents = true;
         }
 
-        if ($csFixer && $this->devInit->runLyraCommand($root, ['pstorm:cs-fixer'], $io) !== 0) {
+        if ($csFixer && $this->devInit->runLyraCommand($root, ['pstorm:cs-fixer', '--idea'], $io) !== 0) {
             return 1;
         }
 
