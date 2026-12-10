@@ -171,7 +171,7 @@ class DevInitCommand implements CommandInterface
             return $this->devInit->installMcpConfig($root, $force, $io);
         }
 
-        $arguments = ['agents:mcp:install', '--target=copilot', '--id=windwalker-docs'];
+        $arguments = ['agents:mcp:install', '--target=copilot', '--id=windwalker-mcp'];
 
         if ($force) {
             $arguments[] = '--force';

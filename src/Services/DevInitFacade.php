@@ -112,7 +112,9 @@ class DevInitFacade
             'git-hook' => $this->fileContains($root . '/.git/config', '.githooks'),
             'agents' => is_dir($root . '/.agents'),
             'mcp' => $this->fileContains($root . '/.mcp.json', 'windwalker-docs')
-                || $this->fileContains($root . '/.github/mcp.json', 'windwalker-docs'),
+                || $this->fileContains($root . '/.mcp.json', 'windwalker-mcp')
+                || $this->fileContains($root . '/.github/mcp.json', 'windwalker-docs')
+                || $this->fileContains($root . '/.github/mcp.json', 'windwalker-mcp'),
             'auto-complete' => $home !== '' && $shell !== null
                 && is_file($home . '/.windwalker_completion_' . $shell)
                 && $this->fileContains(
