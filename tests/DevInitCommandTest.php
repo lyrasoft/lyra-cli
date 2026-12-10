@@ -448,6 +448,23 @@ final class DevInitCommandTest extends TestCase
                 'Hook registration should delegate to composer prepare-hooks.'
             );
 
+            file_put_contents($fixture . '/composer.json', '{"require":{}}');
+            $fileService->commands = [];
+            checkDevInit(
+                $fileService->registerGitHook($fixture, $io) === 0,
+                'Hook registration should add a missing prepare-hooks composer script.'
+            );
+            $manifest = json_decode((string) file_get_contents($fixture . '/composer.json'));
+            checkDevInit(
+                ($manifest->scripts->{'prepare-hooks'} ?? null) === 'git config core.hooksPath .githooks'
+                    && $manifest->require instanceof stdClass,
+                'Adding the composer script should keep other composer.json objects intact.'
+            );
+            checkDevInit(
+                $fileService->commands[0][0] === ['composer', '--no-interaction', 'prepare-hooks'],
+                'Hook registration should delegate to composer prepare-hooks after adding the script.'
+            );
+
             $mcpPath = $fixture . '/.mcp.json';
             checkDevInit(
                 $fileService->installMcpConfig($fixture, false, $io) === 0

@@ -206,16 +206,53 @@ class DevInitFacade
 
     public function registerGitHook(string $root, IOInterface $io): int
     {
-        $manifest = $this->readJson($root . '/composer.json');
         $hook = $root . '/.githooks/pre-commit';
 
-        if (!isset($manifest['scripts']['prepare-hooks']) || !is_file($hook)) {
-            $io->errorStyle()->error('The project does not define composer prepare-hooks and .githooks/pre-commit.');
+        if (!is_file($hook)) {
+            $io->errorStyle()->error('The project does not have .githooks/pre-commit.');
 
             return 1;
         }
 
+        $this->ensureComposerScript($root, 'prepare-hooks', 'git config core.hooksPath .githooks');
+
         return $this->runProcess(['composer', '--no-interaction', 'prepare-hooks'], $root, $io);
+    }
+
+    private function ensureComposerScript(string $root, string $name, string $command): void
+    {
+        $path = $root . '/composer.json';
+        $manifest = $this->decodeJson($path, false);
+
+        if (!$manifest instanceof stdClass) {
+            throw new RuntimeException('Expected a JSON object in ' . $path . '.');
+        }
+
+        $scripts = $manifest->scripts ?? new stdClass();
+
+        if (!$scripts instanceof stdClass) {
+            throw new RuntimeException('The scripts property in ' . $path . ' must be an object.');
+        }
+
+        if (property_exists($scripts, $name)) {
+            return;
+        }
+
+        $scripts->{$name} = $command;
+        $manifest->scripts = $scripts;
+
+        try {
+            $contents = json_encode(
+                $manifest,
+                JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR
+            ) . "\n";
+        } catch (JsonException $e) {
+            throw new RuntimeException('Cannot encode ' . $path . ': ' . $e->getMessage(), previous: $e);
+        }
+
+        if (file_put_contents($path, $contents) === false) {
+            throw new RuntimeException('Cannot write ' . $path . '.');
+        }
     }
 
     public function installMcpConfig(string $root, bool $force, IOInterface $io): int

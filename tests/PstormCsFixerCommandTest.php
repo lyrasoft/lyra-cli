@@ -73,6 +73,19 @@ final class PstormCsFixerCommandTest extends CommandTestCase
         self::assertSame(['.', '..', 'php.xml'], scandir($legacy . '/.idea'), 'Do not create PhpStorm files');
     }
 
+    public function testAddsComposerScriptsWithoutRewritingObjects(): void
+    {
+        $project = $this->directory . '/scripts';
+        mkdir($project . '/.idea', recursive: true);
+        Filesystem::write($project . '/composer.json', '{"require":{},"scripts":{"test":"phpunit"}}');
+        Filesystem::write($project . '/.githooks/pre-commit', '#!/bin/sh');
+        $this->runCsFixerCommand($project, new TestCsFixerConfigurator());
+        $manifest = json_decode((string) file_get_contents($project . '/composer.json'));
+        self::assertSame('phpunit', $manifest->scripts->test, 'Keep existing composer scripts');
+        self::assertSame('git config core.hooksPath .githooks', $manifest->scripts->{'prepare-hooks'}, 'Add prepare-hooks');
+        self::assertInstanceOf(\stdClass::class, $manifest->require, 'Keep empty composer objects as objects');
+    }
+
     public function testInstallsAndConfiguresFixerIdempotently(): void
     {
         $fresh = $this->directory . '/fresh';
