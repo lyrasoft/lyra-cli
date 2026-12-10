@@ -102,7 +102,7 @@ class IO implements IOInterface
         }
 
         $keys = array_combine(range(1, count($options)), array_keys($options));
-        $defaultIndex = $default === null ? null : array_search($default, $keys, true);
+        $defaultIndex = $default === null ? null : array_search($default, $keys);
 
         if ($defaultIndex === false) {
             throw new InvalidArgumentException('The default selection must be a key of the options.');
