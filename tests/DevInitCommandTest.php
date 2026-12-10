@@ -213,7 +213,7 @@ final class DevInitCommandTest extends TestCase
                     ['lyra', ['pstorm:cs-fixer']],
                     ['hook', []],
                     ['windwalker', ['agents:install', '--lang=zh-TW']],
-                    ['windwalker', ['agents:mcp:install', '--target=copilot', '--id=windwalker-docs', '--force']],
+                    ['windwalker', ['agents:mcp:install', '--target=copilot', '--id=windwalker-mcp', '--force']],
                 ],
                 'Windwalker 4.2 with lyrasoft/agents should use the planned commands.'
             );
@@ -233,7 +233,7 @@ final class DevInitCommandTest extends TestCase
             checkDevInit(
                 $status === 0 && $service->calls === [
                     ['composer', ['agents']],
-                    ['windwalker', ['agents:mcp:install', '--target=copilot', '--id=windwalker-docs']],
+                    ['windwalker', ['agents:mcp:install', '--target=copilot', '--id=windwalker-mcp']],
                 ],
                 'lyrasoft/agents should be installed first, then its mcp:install used.'
             );
