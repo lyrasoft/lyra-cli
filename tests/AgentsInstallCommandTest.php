@@ -260,6 +260,7 @@ final class AgentsInstallCommandTest extends CommandTestCase
 
         self::assertSame(0, $status);
         self::assertSame("@.agents/main.instructions.md\n", file_get_contents('AGENTS.md'));
+        self::assertSame("@.agents/instructions/review.instructions.md\n", file_get_contents('REVIEW.md'));
         self::assertSame(
             "@../.agents/main.instructions.md\n",
             file_get_contents('.github/copilot-instructions.md')
@@ -283,6 +284,7 @@ final class AgentsInstallCommandTest extends CommandTestCase
 
         self::assertSame(0, $status);
         self::assertFileDoesNotExist('AGENTS.md');
+        self::assertFileDoesNotExist('REVIEW.md');
         self::assertFileDoesNotExist('.github/copilot-instructions.md');
     }
 

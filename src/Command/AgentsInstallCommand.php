@@ -172,6 +172,7 @@ class AgentsInstallCommand implements CommandInterface
 
         if (!$io->getOption('no-link')) {
             $this->linkAgentsInstructions($io, $root, $targetName);
+            $this->linkReviewInstructions($io, $root, $targetName);
             $this->linkCopilotInstructions($io, $root, $targetName);
         }
 
@@ -529,6 +530,20 @@ class AgentsInstallCommand implements CommandInterface
 
         Filesystem::write($file, $link . "\n");
         $io->writeln('<info>Created</info> AGENTS.md');
+    }
+
+    protected function linkReviewInstructions(IOInterface $io, string $root, string $targetName): void
+    {
+        $file = $root . '/REVIEW.md';
+
+        if (file_exists($file) || is_link($file)) {
+            return;
+        }
+
+        $link = '@' . ($targetName === '.' ? '' : $targetName . '/') . 'instructions/review.instructions.md';
+
+        Filesystem::write($file, $link . "\n");
+        $io->writeln('<info>Created</info> REVIEW.md');
     }
 
     protected function linkCopilotInstructions(IOInterface $io, string $root, string $targetName): void
