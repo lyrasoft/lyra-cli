@@ -147,7 +147,8 @@ class AgentsInstallCommand implements CommandInterface
         }
 
         $root = getcwd();
-        $target = $root . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $targetName);
+        $root = $root === false ? '' : str_replace('\\', '/', $root);
+        $target = rtrim($root, '/') . '/' . str_replace('\\', '/', $targetName);
         $force = (bool) $io->getOption('force');
         $http = null;
         $written = 0;
@@ -377,7 +378,7 @@ class AgentsInstallCommand implements CommandInterface
                 continue;
             }
 
-            $dest = $target . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $relative);
+            $dest = rtrim($target, '/\\') . '/' . str_replace('\\', '/', $relative);
 
             if (file_exists($dest) && !$force) {
                 $skipped++;

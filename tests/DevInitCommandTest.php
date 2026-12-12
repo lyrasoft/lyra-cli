@@ -149,7 +149,7 @@ final class DevInitCommandTest extends TestCase
     public function initializesWindwalkerDevelopmentTools(): void
     {
         $originalDirectory = getcwd();
-        $directory = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'lyra-dev-init-' . bin2hex(random_bytes(8));
+        $directory = rtrim(str_replace('\\', '/', sys_get_temp_dir()), '/') . '/lyra-dev-init-' . bin2hex(random_bytes(8));
         mkdir($directory, 0700, true);
 
         try {
@@ -334,7 +334,7 @@ final class DevInitCommandTest extends TestCase
             );
             $service->result = 0;
 
-            $fixture = $directory . DIRECTORY_SEPARATOR . 'windwalker-project';
+            $fixture = $directory . '/windwalker-project';
             mkdir($fixture, 0700);
             file_put_contents(
                 $fixture . '/composer.json',

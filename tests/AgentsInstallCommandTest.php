@@ -520,7 +520,7 @@ final class AgentsInstallCommandTest extends CommandTestCase
         [$status] = $this->runInstall(new ProcessTestAgentsInstallCommand(), ['--no-link' => true, '--force' => true]);
         self::assertTrue($status === 0, 'gh subprocess invocation failed.');
         self::assertTrue(file_get_contents('.agents/skills/test/SKILL.md') === "process content\0\n", 'Subprocess content changed.');
-        $counterPath = $this->directory . DIRECTORY_SEPARATOR . 'process-counter';
+        $counterPath = $this->directory . '/process-counter';
         file_put_contents($counterPath, '0,0');
         [$status, $concurrentOutput] = $this->runInstall(
             new ProcessTestAgentsInstallCommand(),

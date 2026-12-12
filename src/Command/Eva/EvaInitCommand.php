@@ -76,7 +76,7 @@ class EvaInitCommand implements CommandInterface
         }
 
         $parent = (string) ($io->getOption('dir') ?: getcwd());
-        $root = $parent . DIRECTORY_SEPARATOR . $project;
+        $root = rtrim(str_replace('\\', '/', $parent), '/') . '/' . str_replace('\\', '/', $project);
 
         $this->setBanner($io, sprintf('You are creating a new project "%s"', $project), [
             'Project' => $project,
