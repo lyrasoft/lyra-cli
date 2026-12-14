@@ -23,7 +23,7 @@ if ($argv[5] === 'repos/lyrasoft/skills/git/trees/staging?recursive=1') {
     'repos/lyrasoft/skills/git/blobs/' . str_repeat('d', 40),
     'repos/lyrasoft/skills/git/blobs/' . str_repeat('e', 40),
 ], true)) {
-    $counter = fopen(getcwd() . DIRECTORY_SEPARATOR . 'process-counter', 'c+');
+    $counter = fopen(rtrim(str_replace('\\', '/', getcwd()), '/') . '/process-counter', 'c+');
     flock($counter, LOCK_EX);
     $counts = explode(',', stream_get_contents($counter));
     $active = (int) ($counts[0] ?? 0) + 1;

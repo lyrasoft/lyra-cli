@@ -73,6 +73,19 @@ final class PstormCsFixerCommandTest extends CommandTestCase
         self::assertSame(['.', '..', 'php.xml'], scandir($legacy . '/.idea'), 'Do not create PhpStorm files');
     }
 
+    public function testAddsComposerScriptsWithoutRewritingObjects(): void
+    {
+        $project = $this->directory . '/scripts';
+        mkdir($project . '/.idea', recursive: true);
+        Filesystem::write($project . '/composer.json', '{"require":{},"scripts":{"test":"phpunit"}}');
+        Filesystem::write($project . '/.githooks/pre-commit', '#!/bin/sh');
+        $this->runCsFixerCommand($project, new TestCsFixerConfigurator());
+        $manifest = json_decode((string) file_get_contents($project . '/composer.json'));
+        self::assertSame('phpunit', $manifest->scripts->test, 'Keep existing composer scripts');
+        self::assertSame('git config core.hooksPath .githooks', $manifest->scripts->{'prepare-hooks'}, 'Add prepare-hooks');
+        self::assertInstanceOf(\stdClass::class, $manifest->require, 'Keep empty composer objects as objects');
+    }
+
     public function testInstallsAndConfiguresFixerIdempotently(): void
     {
         $fresh = $this->directory . '/fresh';
@@ -203,13 +216,27 @@ final class PstormCsFixerCommandTest extends CommandTestCase
         self::assertSame(false, file_exists($failed . '/.php-cs-fixer.dist.php'), 'Do not generate rules after failed installation');
     }
 
-    private function runCsFixerCommand(string $project, TestCsFixerConfigurator $service): string
+    public function testNoIdeaSkipsPhpStormSettingsAndIdeaRequiresDirectory(): void
+    {
+        $project = $this->directory . '/noidea';
+        mkdir($project, recursive: true);
+        Filesystem::write($project . '/composer.json', '{}');
+        $output = $this->runCsFixerCommand($project, new TestCsFixerConfigurator(), []);
+        self::assertSame(true, str_contains($output, 'git hook are installed'), 'Skip PhpStorm without .idea');
+        self::assertSame(false, is_dir($project . '/.idea'), 'Do not create .idea');
+        self::assertSame(true, is_file($project . '/.githooks/pre-commit'), 'Install git hook');
+
+        $this->expectException(RuntimeException::class);
+        $this->runCsFixerCommand($project, new TestCsFixerConfigurator());
+    }
+
+    private function runCsFixerCommand(string $project, TestCsFixerConfigurator $service, array $args = ['--idea' => true]): string
     {
         chdir($project);
         $handler = new CsFixerCommand($service);
         $command = new Command('pstorm:cs-fixer');
         $handler->configure($command);
-        $input = new ArrayInput([]);
+        $input = new ArrayInput($args, $command->getDefinition());
         $input->setInteractive(false);
         $output = new BufferedOutput();
 

@@ -118,7 +118,7 @@ class DevInitCommand implements CommandInterface
             $useWindwalkerAgents = true;
         }
 
-        if ($csFixer && $this->devInit->runLyraCommand($root, ['pstorm:cs-fixer'], $io) !== 0) {
+        if ($csFixer && $this->devInit->runLyraCommand($root, ['pstorm:cs-fixer', '--idea'], $io) !== 0) {
             return 1;
         }
 
@@ -171,7 +171,7 @@ class DevInitCommand implements CommandInterface
             return $this->devInit->installMcpConfig($root, $force, $io);
         }
 
-        $arguments = ['agents:mcp:install', '--target=copilot', '--id=windwalker-docs'];
+        $arguments = ['agents:mcp:install', '--target=copilot', '--id=windwalker-mcp'];
 
         if ($force) {
             $arguments[] = '--force';

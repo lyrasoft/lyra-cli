@@ -18,6 +18,13 @@ class CsFixerCommand implements CommandInterface
 
     public function configure(Command $command): void
     {
+        $command->addOption(
+            'idea',
+            null,
+            InputOption::VALUE_NEGATABLE,
+            'Register PhpStorm (.idea) settings. Asked when omitted.',
+            null
+        );
         $command->addOption('path', 'p', InputOption::VALUE_NONE, 'Deprecated: the tool path is always configured.');
     }
 
@@ -29,9 +36,21 @@ class CsFixerCommand implements CommandInterface
             throw new \RuntimeException('Cannot determine the current project directory.');
         }
 
-        $ruleset = $this->csFixer->setup($project);
+        $idea = $io->getOption('idea');
 
-        $io->style()->success("PHP CS Fixer is enabled for this PhpStorm project using $ruleset.");
+        if ($idea === null) {
+            $idea = is_dir($project . '/.idea')
+                && $io->isInteractive()
+                && $io->askSelect('Register PHP CS Fixer in PhpStorm (.idea) settings?', ['yes' => 'Yes', 'no' => 'No'], 'yes') === 'yes';
+        }
+
+        $ruleset = $this->csFixer->setup($project, (bool) $idea);
+
+        $io->style()->success(
+            $idea
+                ? "PHP CS Fixer is enabled for this PhpStorm project using $ruleset."
+                : "PHP CS Fixer and git hook are installed using $ruleset."
+        );
 
         return 0;
     }

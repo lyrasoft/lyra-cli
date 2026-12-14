@@ -187,8 +187,7 @@ final class AgentsInstallCommandTest extends CommandTestCase
 
     public function testSharedServiceUsesUnifiedTokenFileAndReadsLegacy(): void
     {
-        $service = new class ($this->directory . '/.lyra/github-token') extends TestGithubService {
-        };
+        $service = new class ($this->directory . '/.lyra/github-token') extends TestGithubService {};
 
         $this->filesystem->dumpFile($this->directory . '/.lyra/.github.token', "legacy\n");
         self::assertSame('legacy', $service->getStoredToken(), 'Legacy token file is still read');
@@ -261,6 +260,7 @@ final class AgentsInstallCommandTest extends CommandTestCase
 
         self::assertSame(0, $status);
         self::assertSame("@.agents/main.instructions.md\n", file_get_contents('AGENTS.md'));
+        self::assertSame("@.agents/instructions/review.instructions.md\n", file_get_contents('REVIEW.md'));
         self::assertSame(
             "@../.agents/main.instructions.md\n",
             file_get_contents('.github/copilot-instructions.md')
@@ -284,6 +284,7 @@ final class AgentsInstallCommandTest extends CommandTestCase
 
         self::assertSame(0, $status);
         self::assertFileDoesNotExist('AGENTS.md');
+        self::assertFileDoesNotExist('REVIEW.md');
         self::assertFileDoesNotExist('.github/copilot-instructions.md');
     }
 
@@ -519,7 +520,7 @@ final class AgentsInstallCommandTest extends CommandTestCase
         [$status] = $this->runInstall(new ProcessTestAgentsInstallCommand(), ['--no-link' => true, '--force' => true]);
         self::assertTrue($status === 0, 'gh subprocess invocation failed.');
         self::assertTrue(file_get_contents('.agents/skills/test/SKILL.md') === "process content\0\n", 'Subprocess content changed.');
-        $counterPath = $this->directory . DIRECTORY_SEPARATOR . 'process-counter';
+        $counterPath = $this->directory . '/process-counter';
         file_put_contents($counterPath, '0,0');
         [$status, $concurrentOutput] = $this->runInstall(
             new ProcessTestAgentsInstallCommand(),

@@ -349,7 +349,7 @@ trait EvaCommandTrait
     {
         foreach (explode(PATH_SEPARATOR, (string) getenv('PATH')) as $path) {
             foreach ($names as $name) {
-                $file = rtrim($path, '/\\') . DIRECTORY_SEPARATOR . $name;
+                $file = rtrim(str_replace('\\', '/', $path), '/') . '/' . $name;
 
                 if ($path !== '' && is_file($file)) {
                     return $file;

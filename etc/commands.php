@@ -33,4 +33,5 @@ return [
     'pstorm:push-config' => \Lyrasoft\Cli\Command\Pstorm\PushConfigCommand::class,
     'pstorm:cs-fixer' => \Lyrasoft\Cli\Command\Pstorm\CsFixerCommand::class,
     'pstorm:sniffer' => \Lyrasoft\Cli\Command\Pstorm\SnifferCommand::class,
+    'pstorm:vcs-scan' => \Lyrasoft\Cli\Command\Pstorm\VcsScanCommand::class,
 ];

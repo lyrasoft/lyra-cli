@@ -19,7 +19,6 @@ use Lyrasoft\Cli\Download\GhBlobDownloader;
 use Lyrasoft\Cli\Download\HttpBlobDownloader;
 use Lyrasoft\Cli\Services\GithubService;
 use Psr\Http\Message\ResponseInterface;
-use RuntimeException;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputArgument;
 use Symfony\Component\Console\Input\InputOption;
@@ -148,7 +147,8 @@ class AgentsInstallCommand implements CommandInterface
         }
 
         $root = getcwd();
-        $target = $root . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $targetName);
+        $root = $root === false ? '' : str_replace('\\', '/', $root);
+        $target = rtrim($root, '/') . '/' . str_replace('\\', '/', $targetName);
         $force = (bool) $io->getOption('force');
         $http = null;
         $written = 0;
@@ -173,6 +173,7 @@ class AgentsInstallCommand implements CommandInterface
 
         if (!$io->getOption('no-link')) {
             $this->linkAgentsInstructions($io, $root, $targetName);
+            $this->linkReviewInstructions($io, $root, $targetName);
             $this->linkCopilotInstructions($io, $root, $targetName);
         }
 
@@ -377,16 +378,20 @@ class AgentsInstallCommand implements CommandInterface
                 continue;
             }
 
-            $dest = $target . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $relative);
+            $dest = rtrim($target, '/\\') . '/' . str_replace('\\', '/', $relative);
 
             if (file_exists($dest) && !$force) {
                 $skipped++;
-                $io->writeln("<comment>Skip</comment> $targetName/$relative");
+                $io->writeln("<comment>[Skip]</comment> $targetName/$relative");
 
                 continue;
             }
 
-            $downloads[$item['path']] = ['dest' => $dest, 'sha' => $item['sha'] ?? null];
+            $downloads[$item['path']] = [
+                'dest' => $dest,
+                'sha' => $item['sha'] ?? null,
+                'override' => file_exists($dest),
+            ];
         }
 
         $written = 0;
@@ -423,7 +428,8 @@ class AgentsInstallCommand implements CommandInterface
             Filesystem::mkdir(dirname($dest));
             Filesystem::write($dest, $content);
             $written++;
-            $io->writeln("<info>Write</info> $targetName/" . substr($dest, strlen($target) + 1));
+            $label = $downloads[$path]['override'] ? '<fg=cyan>[Override]</>' : '<info>[Write]</info>';
+            $io->writeln("$label $targetName/" . substr($dest, strlen($target) + 1));
 
             return true;
         };
@@ -525,6 +531,20 @@ class AgentsInstallCommand implements CommandInterface
 
         Filesystem::write($file, $link . "\n");
         $io->writeln('<info>Created</info> AGENTS.md');
+    }
+
+    protected function linkReviewInstructions(IOInterface $io, string $root, string $targetName): void
+    {
+        $file = $root . '/REVIEW.md';
+
+        if (file_exists($file) || is_link($file)) {
+            return;
+        }
+
+        $link = '@' . ($targetName === '.' ? '' : $targetName . '/') . 'instructions/review.instructions.md';
+
+        Filesystem::write($file, $link . "\n");
+        $io->writeln('<info>Created</info> REVIEW.md');
     }
 
     protected function linkCopilotInstructions(IOInterface $io, string $root, string $targetName): void

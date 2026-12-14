@@ -149,7 +149,7 @@ final class DevInitCommandTest extends TestCase
     public function initializesWindwalkerDevelopmentTools(): void
     {
         $originalDirectory = getcwd();
-        $directory = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'lyra-dev-init-' . bin2hex(random_bytes(8));
+        $directory = rtrim(str_replace('\\', '/', sys_get_temp_dir()), '/') . '/lyra-dev-init-' . bin2hex(random_bytes(8));
         mkdir($directory, 0700, true);
 
         try {
@@ -210,10 +210,10 @@ final class DevInitCommandTest extends TestCase
             checkDevInit($status === 0, 'Windwalker 4.2 setup should complete.');
             checkDevInit(
                 $service->calls === [
-                    ['lyra', ['pstorm:cs-fixer']],
+                    ['lyra', ['pstorm:cs-fixer', '--idea']],
                     ['hook', []],
                     ['windwalker', ['agents:install', '--lang=zh-TW']],
-                    ['windwalker', ['agents:mcp:install', '--target=copilot', '--id=windwalker-docs', '--force']],
+                    ['windwalker', ['agents:mcp:install', '--target=copilot', '--id=windwalker-mcp', '--force']],
                 ],
                 'Windwalker 4.2 with lyrasoft/agents should use the planned commands.'
             );
@@ -233,7 +233,7 @@ final class DevInitCommandTest extends TestCase
             checkDevInit(
                 $status === 0 && $service->calls === [
                     ['composer', ['agents']],
-                    ['windwalker', ['agents:mcp:install', '--target=copilot', '--id=windwalker-docs']],
+                    ['windwalker', ['agents:mcp:install', '--target=copilot', '--id=windwalker-mcp']],
                 ],
                 'lyrasoft/agents should be installed first, then its mcp:install used.'
             );
@@ -329,12 +329,12 @@ final class DevInitCommandTest extends TestCase
             );
             checkDevInit($status === 1, 'A failed setup subprocess should stop initialization.');
             checkDevInit(
-                $service->calls === [['lyra', ['pstorm:cs-fixer']]],
+                $service->calls === [['lyra', ['pstorm:cs-fixer', '--idea']]],
                 'Later requested setup actions should not run after a failure.'
             );
             $service->result = 0;
 
-            $fixture = $directory . DIRECTORY_SEPARATOR . 'windwalker-project';
+            $fixture = $directory . '/windwalker-project';
             mkdir($fixture, 0700);
             file_put_contents(
                 $fixture . '/composer.json',
@@ -446,6 +446,23 @@ final class DevInitCommandTest extends TestCase
             checkDevInit(
                 $fileService->commands[0][0] === ['composer', '--no-interaction', 'prepare-hooks'],
                 'Hook registration should delegate to composer prepare-hooks.'
+            );
+
+            file_put_contents($fixture . '/composer.json', '{"require":{}}');
+            $fileService->commands = [];
+            checkDevInit(
+                $fileService->registerGitHook($fixture, $io) === 0,
+                'Hook registration should add a missing prepare-hooks composer script.'
+            );
+            $manifest = json_decode((string) file_get_contents($fixture . '/composer.json'));
+            checkDevInit(
+                ($manifest->scripts->{'prepare-hooks'} ?? null) === 'git config core.hooksPath .githooks'
+                    && $manifest->require instanceof stdClass,
+                'Adding the composer script should keep other composer.json objects intact.'
+            );
+            checkDevInit(
+                $fileService->commands[0][0] === ['composer', '--no-interaction', 'prepare-hooks'],
+                'Hook registration should delegate to composer prepare-hooks after adding the script.'
             );
 
             $mcpPath = $fixture . '/.mcp.json';

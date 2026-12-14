@@ -60,7 +60,7 @@ class EvaCloneCommand implements CommandInterface
         [$cloneUrl, $repo] = $parsed;
         $name = (string) ($io->getOption('name') ?: $repo);
         $parent = (string) ($io->getOption('dir') ?: getcwd());
-        $root = $parent . DIRECTORY_SEPARATOR . $name;
+        $root = rtrim(str_replace('\\', '/', $parent), '/') . '/' . str_replace('\\', '/', $name);
 
         $repoName = (string) preg_replace('#^.*github\.com[:/]|\.git$#', '', $cloneUrl);
 
