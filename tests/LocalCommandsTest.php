@@ -20,7 +20,7 @@ final class LocalCommandsTest extends CommandTestCase
     {
         $output = $this->runTestCommand($this->app, 'pr', ['pr' => '42', '--remote' => 'lyra']);
         self::assertStringContainsString('from remote: lyra as branch: pr-42', $output, 'PR defaults');
-                self::assertSame(['git status', 'git fetch lyra refs/pull/42/head:pr-42'], $this->app->processes, 'Default fetch');
+        self::assertSame(['git status', 'git fetch lyra refs/pull/42/head:pr-42'], $this->app->processes, 'Default fetch');
     }
 
     public function testPrChecksOutTheRequestedBranch(): void
@@ -81,6 +81,32 @@ final class LocalCommandsTest extends CommandTestCase
             $this->runTestCommand($this->app, 'autocomplete', ['--shell-type' => 'zsh', '--force' => true]);
             self::assertStringContainsString('lyra_cli_completion_', file_get_contents($hookPath), 'Replace hook with --force');
             self::assertSame($profile, file_get_contents($home . '/.zshrc'), 'No duplicate source line after force');
+        } finally {
+            $_SERVER = $server;
+        }
+    }
+
+    public function testAutocompleteRegistersBashHook(): void
+    {
+        $home = $this->directory . '/bash-home';
+        $this->filesystem->dumpFile($home . '/.bashrc', "# existing config\n");
+        $server = $_SERVER;
+        $_SERVER['HOME'] = $home;
+
+        try {
+            $output = $this->runTestCommand($this->app, 'autocomplete', ['--shell-type' => 'bash']);
+
+            self::assertStringContainsString('Register source', $output, 'Register Bash completion in the profile');
+            self::assertStringContainsString(
+                'source ~/.lyra_cli_completion_bash',
+                file_get_contents($home . '/.bashrc'),
+                'Register Bash completion source'
+            );
+            self::assertStringContainsString(
+                'complete -o default -o filenames',
+                file_get_contents($home . '/.lyra_cli_completion_bash'),
+                'Write the Bash completion hook'
+            );
         } finally {
             $_SERVER = $server;
         }
