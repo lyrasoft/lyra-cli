@@ -103,9 +103,14 @@ final class LocalCommandsTest extends CommandTestCase
                 'Register Bash completion source'
             );
             self::assertStringContainsString(
-                'complete -o default -o filenames',
+                'complete -o default -F',
                 file_get_contents($home . '/.lyra_cli_completion_bash'),
                 'Write the Bash completion hook'
+            );
+            self::assertStringNotContainsString(
+                '-o filenames',
+                file_get_contents($home . '/.lyra_cli_completion_bash'),
+                'Do not apply filename escaping to command names'
             );
         } finally {
             $_SERVER = $server;

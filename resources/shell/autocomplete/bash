@@ -39,4 +39,4 @@
     done <<< "$result"
 }
 
-complete -o default -o filenames -F {name} lyra ./lyra
+complete -o default -F {name} lyra ./lyra
